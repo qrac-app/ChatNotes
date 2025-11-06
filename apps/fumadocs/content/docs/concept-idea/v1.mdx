@@ -1,0 +1,79 @@
+---
+title: Concept Ideas V1 — Sticky Note Chat (Version 1)
+description: 
+  The goal is to build a **real-time sticky note chat** for partners or close collaborators — a hybrid between a **group chat** and **shared task board**.  
+  Unlike WhatsApp or traditional messaging apps, each message lives *inside a sticky note* where both users can edit, add, or react to messages instantly.
+
+tags:
+  - concepts
+  - ideas
+  - convex
+  - realtime
+  - hackathon
+---
+
+
+
+## 💡 Why it’s useful
+
+- Couples, friends, or small teams often share ideas and to-do lists (for trips, groceries, or daily life).
+- Chats are ephemeral; notes get lost. A shared sticky note feels more intentional and persistent.
+- Real-time updates via **Convex** give that magical “collaborating together” effect.
+- Data separation by user avoids merge conflicts — ideal for Convex live sync architecture.
+
+---
+
+## 🧠 Concept Overview
+
+Imagine:  
+You and your partner are planning a trip.  
+You both open the same board and add small notes like “Book hotel” or “Buy sunscreen.”  
+Each note shows your name, time, and tasks. Both of you can edit, check, or react instantly.
+
+> Like WhatsApp meets sticky notes — but designed for calm collaboration, not chat noise.
+
+---
+
+## 🧩 Core Features
+
+- Real-time sync (Convex)
+- CRUD for each message inside a sticky note
+- Per-user data scope: each person can store their layout, reactions, or preferences without conflict
+- Reactions per message
+- Checkboxes or completion states per message
+- Optional tagging, sorting, or color labels per note
+
+---
+
+## ⚙️ Data Design (Conceptual)
+
+**Groups**
+```ts
+groups: {
+  id,
+  name,
+  ownerId,
+  createdAt,
+  updatedAt
+}
+```
+
+**Messages**
+```ts
+messages: {
+  id,
+  groupId,
+  authorId,
+  content,
+  type: "text" | "todo",
+  createdAt,
+  updatedAt
+}
+```
+
+## Concept idea visualization
+
+### Initial screen
+
+The initial draft of what I want to the feature
+![Concept idea visualization](/images/concept-v1-image1.png)

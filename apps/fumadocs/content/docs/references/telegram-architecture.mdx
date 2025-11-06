@@ -1,0 +1,452 @@
+---
+title: Reference Telegram Architecture and Database Design
+description: Research and analysis of Telegram's database architecture, focusing on message editing, deletion, and group/channel management
+
+tags:
+  - reference
+  - inspiration
+  - telegram
+  - architecture
+  - research
+  - scaling
+  - editing
+---
+
+# Reference: Telegram Architecture & Database Design
+
+> **Note:** This document is for educational and research purposes. We analyze publicly available information about Telegram's architecture to understand design patterns and scaling strategies. This is legal under fair use for research and learning. We do not copy any proprietary code or designs.
+
+This document explores what we know about Telegram's database architecture, particularly focusing on:
+- Message editing and versioning
+- Message deletion ("delete for everyone")
+- Groups and channels management
+- Permission structures
+
+Based on:
+- Public API documentation (Telegram Bot API)
+- MTProto protocol documentation
+- Reverse engineering of client-side behavior
+- System design discussions
+- Industry best practices
+
+---
+
+## Server-Side Architecture
+
+Telegram uses a **cloud-based architecture** with:
+- **MTProto Protocol:** Custom protocol for secure messaging
+- **Distributed Servers:** Multiple data centers across countries
+- **PostgreSQL:** Primary database (mentioned in some sources)
+- **Redis/Memcached:** Caching layer for frequently accessed data
+- **CDN:** Content delivery network for media files
+
+### Key Design Principles
+
+1. **Cloud-First:** All messages stored on servers (except Secret Chats)
+2. **Multi-Device Sync:** Messages accessible from any device
+3. **Real-Time Updates:** WebSocket-like connections for instant delivery
+4. **Scalability:** Designed to handle millions of concurrent users
+
+---
+
+## Message Editing System
+
+### How Telegram Handles Message Editing
+
+Telegram allows users to edit messages after sending, with specific rules and behaviors:
+
+#### 1. Edit Window and Rules
+
+- **Time Limit:** Messages can be edited within 48 hours of sending
+- **Edit Indicator:** Edited messages show an "edited" badge/label
+- **No Full History:** Telegram does NOT show full edit history to users
+- **Last Version Only:** Only the current edited version is visible
+
+#### 2. Database Schema (Inferred)
+
+```sql
+-- Messages table (simplified from MTProto API)
+CREATE TABLE messages (
+  id BIGINT PRIMARY KEY,              -- Message ID (unique per chat)
+  chat_id BIGINT,                     -- Chat/group/channel ID
+  from_user_id BIGINT,                -- Sender user ID
+  date INTEGER,                       -- Original send timestamp
+  edit_date INTEGER,                  -- Last edit timestamp (NULL if never edited)
+  message_text TEXT,                  -- Current message content
+  original_message_text TEXT,           -- Original content (for server-side only)
+  reply_to_message_id BIGINT,        -- If replying to another message
+  is_edited BOOLEAN DEFAULT FALSE,    -- Quick flag: was this edited?
+  edit_count INTEGER DEFAULT 0,       -- How many times edited
+  -- ... other fields (media, entities, etc.)
+);
+```
+
+#### 3. Edit Behavior
+
+**What Users See:**
+- Original message is replaced with edited version
+- "Edited" timestamp appears (e.g., "edited 2 minutes ago")
+- No way to see previous versions (unlike version control systems)
+
+**What Happens Server-Side:**
+- Original content may be stored for moderation/audit (not confirmed)
+- `edit_date` timestamp is updated
+- Message is marked as `is_edited = true`
+- `edit_count` is incremented
+
+**Why This Design:**
+- ✅ **Simplicity:** Users don't need to see edit history clutter
+- ✅ **Privacy:** Previous versions aren't exposed
+- ✅ **Performance:** No need to store full history for every edit
+- ✅ **User Experience:** Clean interface, only current version matters
+
+#### 4. Edit Limitations
+
+- **48-hour window:** Can only edit within 48 hours
+- **No media editing:** Can't edit media captions after a certain time
+- **Channel messages:** Admins can edit messages anytime (no time limit for channels)
+- **Bot messages:** Can be edited by bots without time restrictions
+
+---
+
+## Message Deletion System
+
+### "Delete for Everyone" Feature
+
+Telegram's deletion system is fundamentally different from WhatsApp:
+
+#### 1. Hard Delete vs Soft Delete
+
+**WhatsApp Approach:**
+- Soft delete: Message marked as deleted, remains in database
+- Shows "This message was deleted" placeholder
+- Users know something was deleted
+
+**Telegram Approach:**
+- **Hard delete:** Message completely removed from database
+- **No trace:** Deleted messages disappear completely
+- **No notification:** Other users don't see any indication a message existed
+- **Immediate:** Deletion propagates instantly to all devices
+
+#### 2. Deletion Rules
+
+- **Time Limit:** Can delete for everyone within 48 hours (or unlimited for your own messages)
+- **No Audit Trail:** Deleted messages are completely gone
+- **Multi-Device Sync:** Deletion syncs across all devices
+- **Channel Messages:** Admins can delete any message anytime
+
+#### 3. Database Implications
+
+```sql
+-- When "delete for everyone" happens:
+-- 1. Message row is deleted from messages table
+-- 2. Related reactions are deleted (cascade)
+-- 3. Related media files may be deleted from storage
+-- 4. No soft delete flag - complete removal
+
+DELETE FROM messages WHERE id = ? AND chat_id = ?;
+DELETE FROM message_reactions WHERE message_id = ?;
+-- Media files deleted from CDN/storage
+```
+
+**Why This Design:**
+- ✅ **Privacy:** Complete removal, no trace left
+- ✅ **User Control:** Users can truly delete their messages
+- ✅ **Simplicity:** No need to handle "deleted" states in UI
+- ✅ **Performance:** Less data to store and query
+
+**Trade-offs:**
+- ❌ **No Recovery:** Can't restore accidentally deleted messages
+- ❌ **No Audit:** Moderation is harder (no history of deleted content)
+- ❌ **User Confusion:** Users might wonder "what happened?" if they missed the message
+
+#### 4. Deletion Types
+
+**Delete for Me:**
+- Only deletes from your device
+- Message remains for other users
+- No database changes (client-side only)
+
+**Delete for Everyone:**
+- Hard delete from server
+- Removed from all users' devices
+- Complete database removal
+
+---
+
+## Groups and Channels Management
+
+### Groups
+
+**Groups** in Telegram are collaborative spaces:
+
+- **Members:** Up to 200,000 members
+- **Admins:** Multiple admins with different permission levels
+- **Permissions:** Granular permissions per admin
+- **History:** All members can see message history when joining
+- **Message Types:** Text, media, polls, etc.
+
+#### Group Database Schema (Inferred)
+
+```sql
+-- Groups/Channels table
+CREATE TABLE chats (
+  id BIGINT PRIMARY KEY,
+  type TEXT,                         -- 'group', 'channel', 'supergroup'
+  title TEXT,
+  username TEXT,                     -- Public username (optional)
+  creator_user_id BIGINT,
+  created_at INTEGER,
+  member_count INTEGER,
+  description TEXT,
+  invite_link TEXT,
+  -- ... other fields
+);
+
+-- Group members
+CREATE TABLE chat_participants (
+  chat_id BIGINT,
+  user_id BIGINT,
+  role TEXT,                         -- 'creator', 'admin', 'member', 'restricted', 'banned'
+  joined_at INTEGER,
+  permissions JSONB,                -- Admin-specific permissions
+  -- ... other fields
+  PRIMARY KEY (chat_id, user_id)
+);
+
+-- Admin permissions (example structure)
+-- permissions = {
+--   "can_change_info": true,
+--   "can_post_messages": true,
+--   "can_edit_messages": true,
+--   "can_delete_messages": true,
+--   "can_invite_users": true,
+--   "can_restrict_members": true,
+--   "can_pin_messages": true,
+--   "can_promote_members": false,
+--   ...
+-- }
+```
+
+### Channels
+
+**Channels** are broadcast platforms:
+
+- **Unlimited Subscribers:** No member limit
+- **One-Way Communication:** Only admins can post
+- **Public or Private:** Can have username or be invite-only
+- **Message Editing:** Admins can edit messages anytime
+- **Message Deletion:** Admins can delete any message
+
+#### Channel-Specific Features
+
+- **Posting:** Only admins can post
+- **Comments:** Can enable discussion groups
+- **Views:** Message view counts
+- **Forwards:** Can disable forwarding
+- **Screenshots:** Can disable screenshots (Premium feature)
+
+### Permission System
+
+Telegram has a **granular permission system** for admins:
+
+```typescript
+// Admin permissions structure (inferred)
+adminPermissions = {
+  // Content management
+  canPostMessages: boolean,        // Can post messages
+  canEditMessages: boolean,        // Can edit messages
+  canDeleteMessages: boolean,      // Can delete messages
+  canPinMessages: boolean,        // Can pin messages
+  
+  // Member management
+  canInviteUsers: boolean,         // Can invite users
+  canRestrictMembers: boolean,     // Can restrict/ban members
+  canPromoteMembers: boolean,       // Can promote other admins
+  
+  // Group management
+  canChangeInfo: boolean,          // Can change group info
+  canManageChat: boolean,           // Can manage chat settings
+  canManageVideoChats: boolean,    // Can manage video calls
+  
+  // Special permissions
+  isAnonymous: boolean,            // Can post anonymously (channels)
+  canManageTopics: boolean,        // Can manage topics (forums)
+}
+```
+
+**Why This Design:**
+- ✅ **Flexibility:** Different admins can have different powers
+- ✅ **Security:** Principle of least privilege
+- ✅ **Scalability:** Permissions checked server-side
+- ✅ **User Experience:** Clear role definitions
+
+---
+
+## Key Design Decisions & Why They Matter
+
+### 1. Hard Delete vs Soft Delete
+
+**Telegram's Approach:**
+- Hard delete: Complete removal from database
+- No trace left behind
+- No "deleted" placeholder
+
+**Why This Design:**
+- ✅ **Privacy:** True deletion, no recovery
+- ✅ **User Control:** Users have full control
+- ✅ **Simplicity:** No need to handle deleted states
+- ✅ **Performance:** Less data to store
+
+**Trade-offs:**
+- ❌ **No Audit Trail:** Can't investigate deleted content
+- ❌ **No Recovery:** Accidental deletions are permanent
+- ❌ **User Confusion:** Users might miss context
+
+**Our Implementation:**
+We use soft delete (`deletedAt` timestamp) for:
+- Audit trail and moderation
+- Restore capability
+- GDPR compliance
+- Better user experience (can see "deleted" context)
+
+### 2. Edit History (Or Lack Thereof)
+
+**Telegram's Approach:**
+- No visible edit history
+- Only current version shown
+- "Edited" badge with timestamp
+
+**Why This Design:**
+- ✅ **Simplicity:** Clean UI, no clutter
+- ✅ **Privacy:** Previous versions not exposed
+- ✅ **Performance:** Don't need to store full history
+
+**Our Implementation:**
+We track full edit history (`editHistory` array) for:
+- Audit and moderation
+- Transparency (can show history if needed)
+- Debugging and support
+- Compliance requirements
+
+### 3. 48-Hour Edit/Delete Window
+
+**Telegram's Approach:**
+- Messages can be edited/deleted within 48 hours
+- After 48 hours, only "delete for me" works
+- Channels: Admins can edit/delete anytime
+
+**Why This Design:**
+- ✅ **Prevents Abuse:** Can't edit old messages to change history
+- ✅ **User Expectations:** Recent messages are "active", old ones are "archived"
+- ✅ **Performance:** Less edit/delete operations on old data
+
+**Our Implementation:**
+We can implement similar time windows:
+- Edit window: 24-48 hours (configurable)
+- Delete window: 48 hours or unlimited for own messages
+- Admin override: Can edit/delete anytime
+
+### 4. Message Versioning
+
+**Telegram's Approach:**
+- Only current version stored
+- Original content may be kept server-side (not confirmed)
+- `edit_date` timestamp tracks when edited
+
+**Why This Design:**
+- ✅ **Storage Efficiency:** Don't store every version
+- ✅ **Performance:** Faster queries (no version history to scan)
+- ✅ **Simplicity:** One version per message
+
+**Our Implementation:**
+We store full edit history for:
+- Audit requirements
+- Moderation needs
+- User transparency (optional feature)
+- Debugging and support
+
+---
+
+## Scaling Patterns
+
+### 1. Message Storage
+
+**Telegram's Approach:**
+- Cloud storage: All messages on servers
+- Multi-device sync: Access from any device
+- CDN for media: Fast media delivery globally
+
+**Why This Works:**
+- Horizontal scaling: Add more servers
+- Distributed storage: Messages replicated across data centers
+- Caching: Hot messages cached for fast access
+
+### 2. Group/Channel Management
+
+**Telegram's Approach:**
+- Separate services for groups vs channels
+- Permission caching: Admin permissions cached
+- Member lists: Efficiently queried and cached
+
+**Why This Works:**
+- Scalability: Can handle 200K+ member groups
+- Performance: Permissions checked once, cached
+- Reliability: Distributed across multiple servers
+
+### 3. Real-Time Updates
+
+**Telegram's Approach:**
+- WebSocket-like connections (MTProto)
+- Long polling for offline users
+- Push notifications for mobile
+
+**Why This Works:**
+- Low latency: Real-time message delivery
+- Efficiency: One connection per device
+- Reliability: Handles network issues gracefully
+
+---
+
+## Key Takeaways for Our Design
+
+1. **Edit History:** Telegram doesn't show edit history, but we track it for audit
+2. **Hard Delete:** Telegram uses hard delete, we use soft delete for compliance
+3. **Edit Window:** 48-hour limit prevents abuse, good pattern to follow
+4. **Permission Granularity:** Telegram's granular permissions are excellent
+5. **Channel vs Group:** Different types for different use cases (broadcast vs collaborative)
+
+---
+
+## Differences from Our Design
+
+**What We Do Differently:**
+
+1. **Edit History:** We track full edit history, Telegram doesn't show it
+2. **Soft Delete:** We use soft delete, Telegram uses hard delete
+3. **Delete Notification:** We can show "deleted" placeholders, Telegram doesn't
+4. **Permission Structure:** We have similar granularity but different implementation
+5. **Message Retention:** We support configurable retention, Telegram keeps everything
+
+**Why These Differences:**
+- Our use case: Collaborative task management, needs audit trail
+- Compliance: GDPR/legal requirements for data retention
+- User Experience: Showing "deleted" context helps collaboration
+- Moderation: Need to track edits/deletes for content moderation
+
+---
+
+## References & Further Reading
+
+- **Telegram Bot API Documentation:** https://core.telegram.org/bots/api
+- **MTProto Protocol:** https://core.telegram.org/mtproto
+- **Telegram Client API:** https://core.telegram.org/api
+- **System Design Discussions:** Telegram architecture discussions
+- **Wikipedia:** Telegram (software) article
+
+---
+
+## Legal Disclaimer
+
+This document is for educational and research purposes only. All information is based on publicly available sources, API documentation, and reverse engineering of client-side behavior. We do not copy any proprietary code, designs, or trade secrets. This analysis is legal under fair use for research and learning purposes.
+

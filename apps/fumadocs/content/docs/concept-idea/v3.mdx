@@ -1,0 +1,572 @@
+---
+title: Concept Ideas V3 — Sticky Note Chat (Todo + Reactions)
+description: Version 3 concept evolution for the collaborative sticky-note chat app with tasks, reactions, and real-time collaboration using Convex.
+tags:
+  - concepts
+  - ideas
+  - convex
+  - realtime
+  - hackathon
+---
+
+# 💬 Concept Ideas V3 — Sticky Note Chat (Todo + Reactions)
+
+Version 3 introduces a more **natural chat-like experience** while keeping the flexibility of a **shared to-do and idea space**.  
+It combines conversational flow (like WhatsApp) with collaborative features (like shared checklists).  
+This version is shaped by the discovery that messages can evolve — from text to task, from note to action — all in one place.
+
+---
+
+## 🌟 Overview
+
+In this version, inspired by Allison’s feedback, the goal is to make interactions feel fluid and expressive:
+
+- You can chat **and** manage tasks without switching views.  
+- A message can be converted into a **task**, toggled with a click or keyboard shortcut.  
+- Each message supports **checkboxes**, **reactions**, and **real-time updates**.  
+- Tasks live inside a “sticky note” chat window — compact, playful, and collaborative.  
+- A **secondary view** ("Task List View") aggregates completed and pending items across the group.
+
+> 🧩 It’s not just a chat — it’s a lightweight collaboration layer that feels human, colorful, and alive.
+
+---
+
+## 🧠 Concept Flow
+
+1. Users enter a shared space (group or channel).
+2. They can write normal text messages.
+3. Any message can be **converted into a to-do** by toggling it (e.g., pressing `Cmd+T` or clicking a checkbox).
+4. Each message has **individual state**: done ✅, pending ⏳, or simple note 📝.
+5. Reactions accumulate below each message; multiple people can react.
+6. A “List View” summarizes all tasks for easy review.
+
+---
+
+## 🧩 Components (Feature Breakdown)
+
+Each UI block in the concept image represents a distinct feature component.
+
+---
+
+### 1. **Message Card**
+- Displays the sender (`authorName`) and timestamp.
+- Contains message text and optional checklist.
+- States:
+  - `default` → normal message
+  - `todo` → message with checkbox
+  - `done` → checked and crossed out
+- Editable inline; synced live across participants.
+
+**Fields:**
+```ts
+message = {
+  id,
+  groupId,
+  authorId,
+  content,
+  createdAt,
+  updatedAt,
+  type: "text" | "todo",
+  doneAt: number | undefined,
+  reactions: string[],
+}
+```
+
+### 2. **Reaction Stack**
+
+-	Small emoji bubbles representing reactions.
+-	Users can tap or hover to see detailed reactions.
+-	Accumulated at the bottom-right of each message.
+-	Behavior:
+  -	Hover → preview reactions
+  -	Tap → expand stacked emojis
+  -	Real-time sync: other users’ reactions appear instantly.
+
+
+### 3. **Task Toggle System**
+-	Core innovation: convert any message into a task dynamically.
+-	Click once → becomes a task.
+-	Click checkbox → marks as done.
+-	Keyboard shortcut (Cmd+T) toggles message type.
+
+This reduces friction between chatting and organizing — every message can become actionable.
+
+
+### 4. **Task List View**
+-	Aggregated overview of all tasks created within a space.
+-	Shows who created and who completed each item.
+-	Displays:
+  -	✅ Completed tasks
+  -	🕓 Pending tasks
+  -	🗓️ History and timeline per group
+  -	Filters by author or completion state.
+
+
+Fields:
+```ts
+taskList = {
+  id,
+  spaceId,
+  items: messageIds[],
+  stats: {
+    doneCount,
+    pendingCount,
+    completedBy: userId[],
+  },
+}
+```
+
+
+### 5. **Reactions Summary Overlay**
+-	A mini popover that appears when hovering over reactions.
+-	Displays:
+-	Which users reacted
+-	Reaction type (emoji)
+-	Reaction timestamp
+-	Optionally, supports double-tap reaction gestures.
+
+### 6. **Task Header Section**
+-	Displays the context of the group or channel ("Cosas por hacer en la casa ❤️").
+-	Includes a "View Task List" button for quick access to aggregated tasks.
+-	Can dynamically show counts:
+  e.g., "Ver lista de tareas (3 pendientes)"
+
+
+### 7. **Simple Message Mode**
+-	For quick emotional messages (“Te quiero mucho ❤️”).
+-	Converts between “note” and “to-do” mode on single click.
+-	Supports emojis and reactions like chat apps.
+-	Helps maintain emotional or conversational flow amid practical notes.
+
+### 8. **Persistent Group Container**
+-	Each group behaves like a shared space:
+-	Contains a list of messages
+-	Scoped by groupId
+-	Supports presence indicators (avatars, cursors)
+-	Can later evolve into a draggable sticky note UI component.
+
+
+### 9. **Task Analytics Sidebar (Future)**
+-	Secondary future feature for visualizing:
+-	How many tasks per user
+-	Task completion timeline
+-	Streak or habit-like insights
+
+
+
+## 🧩 Interaction Table
+
+| # | Action | Trigger | UI Effect | Real-Time Behavior | Notes |
+|---|---------|----------|------------|--------------------|-------|
+| 1 | **Create Message** | Press **Enter** or tap “Send” | Adds a new message bubble with timestamp | Broadcasts to all users via Convex subscription | Base event for collaboration |
+| 2 | **Convert to Task** | Click checkbox icon / `Cmd+T` | Message gains checkbox, background color changes | Updates type to `"todo"` in real time | Converts simple text → actionable task |
+| 3 | **Mark as Done** | Click checkbox | Text strike-through animation | Updates `done=true` field instantly | Shows completion visually for all users |
+| 4 | **React to Message** | Tap / long-press message | Adds emoji under message; increases count if repeated | Reactions sync instantly | Reactions are stored as array of user/emoji |
+| 5 | **Hover Reactions** | Hover or long-press reaction stack | Expands overlay showing who reacted | Local render only (no server call) | Lightweight for performance |
+| 6 | **Edit Message** | Double click / `E` key | Opens inline editor; saves on blur or Enter | Convex mutation + optimistic UI | Maintains history via timestamps |
+| 7 | **Delete Message** | `Backspace` on empty or long-press > Delete | Fades out and removes message | Syncs deletion globally | Audit log optional for restore |
+| 8 | **Open Task List View** | Click “Ver lista de tareas” | Loads secondary route `/tasks` | Fetches summary from Convex query | Aggregates all message-tasks |
+| 9 | **Toggle Simple Mode** | Click icon on message | Switches between “note” and “to-do” state | Updates locally + broadcast | Keeps UX playful and simple |
+| 10 | **Add Reaction via Shortcut** | `:` + emoji or double-tap | Adds emoji instantly | Real-time sync | Optional feature for quick reactions |
+| 11 | **Presence Update** | User moves mouse / taps screen | Shows live avatars or cursors | Broadcast ephemeral presence event | No DB write; transient data |
+
+
+
+## 💾 Convex Schema (Full Sketch)
+```ts
+groups = {
+  id: string,
+  name: string,
+  ownerId: string,
+  createdAt: Date
+}
+
+messages = {
+  id: string,
+  groupId: string,
+  authorId: string,
+  content: string,
+  type: "text" | "todo",
+  // doneAt: number | undefined, -- timestamp instead of boolean
+  doneAt: number | undefined,
+  reactions: string[],
+  createdAt: number,
+  updatedAt: number
+}
+
+taskLists = {
+  id: string,
+  groupId: string,
+  messageIds: string[],
+  stats: {
+    doneCount: number,
+    pendingCount: number
+  }
+}
+```
+
+
+## 🧭 Next Steps
+1.	Define schema migrations for Convex.
+2.	Implement per-message CRUD with optimistic UI updates.
+3.	Build Reaction Stack and Summary Overlay.
+4.	Add presence indicators and live avatars.
+5.	Connect TanStack Start routes: /, /s/:spaceId, /tasks.
+6.	Polish transitions and animations for reactions and checkmarks.
+7.	Record demo showing “chat-to-task” flow.
+
+
+## Mockup diagrams
+
+### Total view of the app
+
+![concept_idea_v3_diagram_1](/images/concept-v3-image1.png)
+
+
+### Todo view widget
+
+with this widget we are going to redirect to the task list view:
+
+![concept_idea_v3_diagram_2](/images/concept-v3-image2.png)
+
+
+### Message cards
+
+We can see the message card with the different states:
+- only message
+- message with checkbox
+- message with checkbox and done
+- message with checkbox and done and reaction stack
+
+![concept_idea_v3_diagram_3](/images/concept-v3-image3.png)
+
+### Reaction stack
+
+some context about the reaction stack
+
+![concept_idea_v3_diagram_4](/images/concept-v3-image4.png)
+
+
+### Todo list view
+
+some context about the todo list view. For now we don't have an exact design for this. But we have a concept of how we want to build it because it's really standard
+
+![concept_idea_v3_diagram_5](/images/concept-v3-image5.png)
+
+
+## Feature Ideas & Restrictions
+
+This section documents potential features, restrictions, and use cases that influenced the database design. These ideas help ensure the system can scale from simple personal groups to complex group collaboration scenarios.
+
+---
+
+### 🔐 Groups & Permissions
+
+#### Group Types
+- **Groups:** Interactive spaces where members can chat and collaborate
+- **Channels:** Broadcast-style spaces (one-way or limited interaction)
+- **Private Groups:** Invite-only, controlled by owner/admin
+- **Public Groups:** Joinable by anyone (with moderation)
+
+#### Permission Granularity
+- **Message-only groups:** Sellers can restrict members to sending messages only (`canSendMessages: true`, `canCreateTodos: false`)
+- **Todo-only groups:** Focus on task management (`canSendMessages: false`, `canCreateTodos: true`)
+- **View-only channels:** For announcements (`role: "viewer"`, `canReact: false`)
+- **Mixed permissions:** Some members can do everything, others are restricted
+
+#### Role-Based Access
+- **Owner:** Full control, can't be removed
+- **Admin:** Can manage members, block, kick, but limited settings control
+- **Member:** Standard permissions (can be restricted per-member)
+- **Viewer:** Read-only access
+
+---
+
+### 🚫 User Management & Restrictions
+
+#### Blocking
+- **Global blocking:** User A blocks User B everywhere (all groups)
+- **Group-specific blocking:** Admin blocks User B in Group X only
+- **Privacy enforcement:** Blocked users can't see your messages/profile
+- **Reverse blocking:** If A blocks B, B can't message A
+
+#### Kicking & Removal
+- **Kick members:** Admins/owners can remove members from groups
+- **Kick history:** Track who was kicked, when, and by whom
+- **Re-join prevention:** Kicked users can't rejoin (unless re-invited)
+- **Graceful removal:** Soft-delete with option to restore
+
+#### Member Limits
+- **Free tier:** `maxMembers: 50` per group
+- **Paid tier:** `maxMembers: 1000` or unlimited
+- **Soft limits:** Warn at 80% capacity
+- **Hard limits:** Prevent new joins at limit
+
+---
+
+### 💬 Message Restrictions
+
+#### Message History
+- **New member visibility:** `allowMessageHistory: true/false`
+  - If `true`: New members see all past messages when joining
+  - If `false`: New members only see messages after they join
+- **Use case:** Private groups might hide history, public groups show it
+
+#### Message Retention
+- **24-hour messages:** `messageRetentionDays: 1` (auto-delete after 24 hours)
+- **Free tier:** Limited retention (e.g., 7 days)
+- **Paid tier:** Unlimited retention or custom retention periods
+- **Data minimization:** Compliance with GDPR/data privacy laws
+- **Cleanup jobs:** Automatic deletion of old messages based on policy
+
+#### Message Editing
+- **Edit history:** Telegram-style edit tracking
+  - Show "edited" badge on edited messages
+  - Optional full edit history (`editHistory` array)
+  - `originalContent` preserved for first version
+- **Edit limits:** Max edits per message (e.g., 5 times)
+- **Edit window:** Can only edit within X minutes (e.g., 15 minutes)
+- **Edit permissions:** Admins can edit any message, users can only edit own
+
+#### Message Deletion
+- **Soft delete:** `deletedAt` timestamp (for restore/audit)
+- **Hard delete:** Permanent removal after grace period
+- **Delete permissions:**
+  - Users can delete own messages
+  - Admins can delete any message
+  - Owners can delete any message
+- **Bulk delete:** Admins can delete multiple messages at once
+
+---
+
+### ✅ Task (Todo) Restrictions
+
+#### Task Creation Limits
+- **Message-only groups:** `canCreateTodos: false` (no tasks allowed)
+- **Todo-only groups:** `canSendMessages: false` (tasks only)
+- **Rate limiting:** Max tasks per user per day (e.g., 100 tasks/day)
+- **Task size:** Max characters per task (e.g., 500 chars)
+
+#### Task Completion
+- **Who can complete:** 
+  - Creator can mark as done
+  - Anyone can mark as done (collaborative)
+  - Only assignee can mark as done (future: task assignment)
+- **Completion tracking:** `doneAt` timestamp, `completedBy` user ID
+- **Re-opening:** Can undo completion (set `doneAt: null`)
+
+#### Task Aggregation
+- **Task list view:** Aggregates all tasks across the group
+- **Filtering:** By status (pending/done), author, date range
+- **Statistics:** `doneCount`, `pendingCount` per group
+- **Analytics:** Task completion timeline, user productivity
+
+---
+
+### 😊 Reactions & Interactions
+
+#### Reaction Limits
+- **Multiple reactions:** User can add ❤️, 👍, 🔥 to same message
+- **Reaction removal:** Tap again to remove reaction
+- **Reaction count:** Show count per emoji (e.g., "❤️ 5")
+- **Reaction types:** Emoji only, or custom reactions per group
+
+#### Reaction Restrictions
+- **Rate limiting:** Max reactions per user per message (e.g., 10)
+- **Reaction permissions:** `canReact: false` for viewers
+- **Reaction moderation:** Admins can remove inappropriate reactions
+
+#### Reaction Stack UI
+- **Hover preview:** Show who reacted with which emoji
+- **Expandable:** Tap to see full reaction list
+- **Real-time sync:** Reactions appear instantly for all users
+
+---
+
+### 📊 Data Management & Scaling
+
+#### Storage Optimization
+- **Message retention:** Auto-delete old messages to save storage
+- **Soft delete cleanup:** Periodic job to hard-delete old soft-deletes
+- **Archival:** Move deleted messages to cold storage (S3) instead of permanent deletion
+- **Compression:** Compress old messages for storage efficiency
+
+#### Performance
+- **Pagination:** Always paginate messages (e.g., 50 per page)
+- **Caching:** Cache reaction counts in messages table (denormalized)
+- **Indexes:** Efficient queries with proper Convex indexes
+- **Lazy loading:** Load older messages on demand
+
+#### Analytics & Monitoring
+- **Message count per group:** Track for limits/quota
+- **Active users:** Track daily/weekly active users
+- **Storage usage:** Monitor storage per group/user
+- **Retention logs:** Audit trail for data cleanup
+
+---
+
+### 🔒 Security & Privacy
+
+#### Content Moderation
+- **Flag inappropriate content:** Report system for abuse
+- **Admin moderation:** Admins can delete/flag messages
+- **Auto-moderation:** Future: AI-powered content filtering
+- **Spam prevention:** Rate limiting per user per group
+
+#### Privacy Features
+- **Blocked users:** Can't see your messages/profile
+- **Private groups:** Invite-only, not discoverable
+- **Message encryption:** Future: end-to-end encryption option
+- **Data export:** Users can export their messages/data (GDPR)
+
+#### Rate Limiting
+- **Messages:** Max 100 messages/hour per user per group
+- **Reactions:** Max 10 reactions per user per message
+- **Tasks:** Max 100 tasks/day per user per group
+- **Group creation:** Max 10 groups per user (free tier)
+
+---
+
+### 🎨 UI/UX Restrictions
+
+#### Message States
+- **Default:** Normal message (text only)
+- **Todo:** Message with checkbox (pending)
+- **Done:** Checked and crossed out (completed)
+- **Editing:** Inline edit mode
+- **Deleted:** Faded out or hidden
+
+#### Interaction Limits
+- **Keyboard shortcuts:** `Cmd+T` to toggle todo, `E` to edit, `Backspace` to delete
+- **Gesture support:** Long-press for context menu, double-tap for quick reaction
+- **Mobile optimizations:** Touch-friendly reaction stack, swipe actions
+
+#### Real-time Updates
+- **Presence indicators:** Show who's online, viewing which note
+- **Live cursors:** Future: collaborative cursors for editing
+- **Typing indicators:** Show when someone is typing
+- **Read receipts:** Show when message was read (future)
+
+---
+
+### 💰 Monetization & Tier Restrictions
+
+#### Free Tier
+- **Group limits:** Max 5 groups per user
+- **Member limits:** Max 50 members per group
+- **Message retention:** 7 days (auto-delete after)
+- **Storage:** 100MB total storage
+- **Features:** Basic permissions, no analytics
+
+#### Paid Tier
+- **Group limits:** Unlimited groups
+- **Member limits:** 1000 members per group (or unlimited)
+- **Message retention:** Unlimited or custom retention
+- **Storage:** Unlimited storage
+- **Features:** Advanced permissions, analytics, priority support
+
+#### Enterprise Tier
+- **Custom limits:** Negotiable limits per organization
+- **SSO:** Single sign-on integration
+- **Audit logs:** Full audit trail for compliance
+- **Custom branding:** White-label options
+
+---
+
+### 🚀 Future Feature Ideas
+
+#### Advanced Collaboration
+- **Message threading:** Reply to specific messages (add `parentMessageId`)
+- **File attachments:** Images, documents, links (separate `attachments` table)
+- **Mentions:** `@username` mentions with notifications (`mentions` table)
+- **Polls:** In-message polls with voting
+- **Voice messages:** Audio messages (future)
+
+#### Task Management
+- **Task assignment:** Assign tasks to specific users
+- **Due dates:** Set deadlines for tasks
+- **Task priorities:** High/medium/low priority
+- **Subtasks:** Nested tasks within tasks
+- **Task templates:** Reusable task lists
+
+#### Analytics & Insights
+- **Task completion analytics:** Timeline, streaks, productivity metrics
+- **User activity:** Who's most active, completion rates
+- **Group health:** Engagement metrics, activity trends
+- **Export reports:** PDF/CSV exports of tasks and messages
+
+#### Integrations
+- **Calendar sync:** Sync tasks with Google Calendar, iCal
+- **Slack/Discord bots:** Post messages from external apps
+- **Webhooks:** Real-time notifications to external systems
+- **API access:** REST/GraphQL API for third-party integrations
+
+#### Bots & Automation
+- **Bot accounts:** Automated accounts for notifications (`botId` in `groupMembers`)
+- **Scheduled messages:** Auto-send messages at specific times
+- **Task reminders:** Auto-remind users about pending tasks
+- **Workflow automation:** If-then rules for task management
+
+---
+
+### 📝 Implementation Priorities
+
+#### Phase 1: MVP (Core Features)
+1. ✅ Users, groups, messages, reactions
+2. ✅ Basic permissions: `canSendMessages`, `canCreateTodos`
+3. ✅ Message → Todo conversion
+4. ✅ Task list view aggregation
+5. ✅ Real-time sync with Convex
+
+#### Phase 2: Permissions & Restrictions
+1. ✅ Blocking users (global + group-specific)
+2. ✅ Kicking members from groups
+3. ✅ Granular permission controls
+4. ✅ Role-based access (owner/admin/member/viewer)
+5. ✅ Message history visibility toggle
+
+#### Phase 3: Data Management
+1. ✅ Message retention policies
+2. ✅ Auto-delete cleanup jobs
+3. ✅ Soft delete with restore
+4. ✅ Retention audit logs
+5. ✅ Storage optimization
+
+#### Phase 4: Advanced Features
+1. ⏳ Edit history tracking
+2. ⏳ Message versioning
+3. ⏳ Presence indicators
+4. ⏳ Typing indicators
+5. ⏳ Analytics dashboard
+
+#### Phase 5: Scale & Polish
+1. ⏳ Rate limiting
+2. ⏳ Content moderation
+3. ⏳ Search functionality
+4. ⏳ File attachments
+5. ⏳ Mobile app
+
+---
+
+### 🤔 Open Questions
+
+1. **Message threading:** Should we support reply threads? (Add `parentMessageId`)
+2. **Task assignment:** Should tasks be assignable to specific users? (Add `assignedTo` field)
+3. **Message encryption:** Should we support end-to-end encryption?
+4. **File storage:** Where to store attachments? (Convex file storage vs S3)
+5. **Push notifications:** How to notify users of new messages/tasks?
+6. **Search:** Full-text search on messages? (Convex search vs external service)
+7. **Message forwarding:** Can users forward messages to other groups?
+8. **Message pinning:** Can users pin important messages to top?
+9. **Message reactions only:** Should some groups allow reactions but not messages?
+10. **Guest access:** Should we support temporary guest access without accounts?
+
+---
+
+### 📚 References
+
+- **WhatsApp:** Message/reaction architecture, group management
+- **Telegram:** Edit history, message versioning, channel permissions
+- **Google Keep:** Todo list design, task completion, aggregation
+- **Discord:** Role-based permissions, channel types, message retention
+- **Slack:** Threading, mentions, file attachments, integrations
