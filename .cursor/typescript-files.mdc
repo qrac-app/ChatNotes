@@ -1,0 +1,151 @@
+---
+globs: *.ts,*.tsx
+alwaysApply: false
+---
+# Cursor Rules for TypeScript Files
+
+## General TypeScript Guidelines
+
+### Code Style
+
+1. **Type Safety:**
+   - Always use explicit types, avoid `any`
+   - Use `unknown` for truly unknown types
+   - Prefer interfaces for object shapes
+   - Use type aliases for unions and complex types
+
+2. **Naming Conventions:**
+   - Use camelCase for variables and functions
+   - Use PascalCase for classes and components
+   - Use UPPER_CASE for constants
+   - Use descriptive names (avoid abbreviations)
+
+3. **Imports:**
+   - Group imports: external → internal → relative
+   - Use absolute imports when possible (via tsconfig paths)
+   - Prefer named exports over default exports
+
+4. **Function Definitions:**
+   - Use arrow functions for callbacks
+   - Use regular functions for component definitions
+   - Always type function parameters and return types
+   - Use async/await over promises when possible
+
+### Convex-Specific Patterns
+
+1. **Query Functions:**
+   ```typescript
+   import { query } from "./_generated/server";
+   import { v } from "convex/values";
+
+   export const getMessages = query({
+     args: { noteId: v.id("notes") },
+     handler: async (ctx, args) => {
+       return await ctx.db
+         .query("messages")
+         .withIndex("by_noteId", (q) => q.eq("noteId", args.noteId))
+         .collect();
+     },
+   });
+   ```
+
+2. **Mutation Functions:**
+   ```typescript
+   import { mutation } from "./_generated/server";
+   import { v } from "convex/values";
+
+   export const createMessage = mutation({
+     args: {
+       noteId: v.id("notes"),
+       content: v.string(),
+       type: v.union(v.literal("text"), v.literal("todo")),
+     },
+     handler: async (ctx, args) => {
+       return await ctx.db.insert("messages", {
+         noteId: args.noteId,
+         groupId: args.groupId, // Denormalized
+         authorId: ctx.auth.getUserIdentity()?.tokenIdentifier,
+         content: args.content,
+         type: args.type,
+         createdAt: Date.now(),
+         updatedAt: Date.now(),
+         editCount: 0,
+       });
+     },
+   });
+   ```
+
+3. **Action Functions:**
+   ```typescript
+   import { action } from "./_generated/server";
+   import { v } from "convex/values";
+
+   export const sendEmail = action({
+     args: { to: v.string(), subject: v.string() },
+     handler: async (ctx, args) => {
+       // External API calls, file operations, etc.
+     },
+   });
+   ```
+
+### React/Component Patterns
+
+1. **Component Structure:**
+   ```typescript
+   interface ComponentProps {
+     title: string;
+     description?: string;
+   }
+
+   export function Component({ title, description }: ComponentProps) {
+     // Implementation
+   }
+   ```
+
+2. **Hooks:**
+   - Use custom hooks for reusable logic
+   - Keep hooks simple and focused
+   - Use Convex hooks (`useQuery`, `useMutation`) for data fetching
+
+3. **Error Handling:**
+   - Always handle errors in async operations
+   - Use error boundaries for React components
+   - Provide meaningful error messages
+
+### Database Schema Patterns
+
+1. **Schema Definitions:**
+   ```typescript
+   import { defineSchema, defineTable } from "convex/server";
+   import { v } from "convex/values";
+
+   export default defineSchema({
+     messages: defineTable({
+       content: v.string(),
+       authorId: v.id("users"),
+       createdAt: v.number(),
+     }).index("by_authorId", ["authorId"]),
+   });
+   ```
+
+2. **Index Definitions:**
+   - Always define indexes for query patterns
+   - Use composite indexes for multi-field queries
+   - Name indexes descriptively: `by_groupId_createdAt`
+
+### File Organization
+
+1. **Convex Functions:**
+   - One file per entity/resource
+   - Group related queries/mutations together
+   - Use descriptive file names: `messages.ts`, `groups.ts`
+
+2. **Components:**
+   - One component per file
+   - Co-locate related components in folders
+   - Use `index.ts` for exports
+
+3. **Utilities:**
+   - Keep utility functions pure when possible
+   - Add JSDoc comments for complex functions
+   - Export from `lib/` or `utils/` directories

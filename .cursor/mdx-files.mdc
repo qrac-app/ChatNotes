@@ -1,0 +1,136 @@
+---
+globs: *.mdx,*.md
+alwaysApply: false
+---
+   ```
+
+3. **Description:**
+   - Keep descriptions concise (under 200 characters)
+   - Single line preferred
+   - No special formatting in frontmatter
+   - No trailing periods necessary
+   - Remove phrases like "This is educational research..." from frontmatter (can be in document body)
+
+4. **Tags:**
+   - Use kebab-case for tags
+   - Keep tags simple and lowercase
+   - Maximum 10 tags per document
+   - Common tags: `reference`, `inspiration`, `architecture`, `database`, `design`, `research`
+
+### Reference Documents
+
+When creating reference documents in `content/docs/references/`:
+- Use format: `{platform}-architecture.mdx`
+- Title should be: `Reference {Platform} Architecture` (no colon, no ampersand)
+- Include legal disclaimer at the end
+- Keep frontmatter simple and clean
+- Description should be one line, under 200 characters
+
+### Code Style for MDX Files
+
+#### Headings
+- Use proper heading hierarchy (H1, H2, H3, etc.)
+- H1 should match the title (can include colons and emojis here)
+- Use descriptive headings that explain the section
+- Don't skip heading levels (e.g., H1 → H3 is bad, H1 → H2 → H3 is good)
+- Use emojis in headings for visual appeal (e.g., `## 🧩 Components`)
+
+#### Code Blocks
+```typescript
+// Always specify language for syntax highlighting
+// Include meaningful comments
+// Show complete, runnable examples when possible
+// Use proper indentation (2 spaces for TypeScript/TSX)
+```
+
+**Code Block Guidelines:**
+- Always specify language: ` ```ts`, ` ```sql`, ` ```yaml`, etc.
+- Use `ts` for TypeScript, `tsx` for React/TSX
+- Use `sql` for database queries
+- Include context comments explaining what the code does
+- Show error handling when relevant
+
+#### Lists
+- Use bullet points (`-`) for unordered lists
+- Use numbered lists (`1.`) for sequential steps
+- Keep list items concise (one line when possible)
+- Use nested lists sparingly (max 2 levels)
+- Use checkboxes (`- [ ]`) for task lists
+
+#### Tables
+- Use markdown tables for structured data
+- Always include headers
+- Keep tables readable (max 5-6 columns)
+- Use alignment when helpful: `|:---|:---:|---:|`
+- Escape pipes in content: `\|`
+
+#### Emphasis & Formatting
+- Use **bold** for important terms and key concepts
+- Use *italic* for emphasis
+- Use `code` for technical terms, field names, and inline code
+- Use `> blockquotes` for callouts and important notes
+- Use `---` for horizontal rules between major sections
+
+#### Links & Images
+- Use descriptive link text: `[Link Text](/path)` not `[click here](/path)`
+- Use relative paths for internal docs: `/docs/references/whatsapp-architecture`
+- Images: Place in `public/images/` and reference: `![alt text](/images/image.png)`
+- Always include alt text for images
+
+#### Special Blocks
+- Use callouts for important information:
+  ```markdown
+  > **Note:** This is an important note
+  > **Warning:** This is a warning
+  > **Tip:** This is a helpful tip
+  ```
+
+#### Code Examples in MDX
+- Use `ts` or `tsx` for TypeScript examples
+- Use `sql` for database queries
+- Use `yaml` for configuration examples
+- Include comments explaining non-obvious parts
+- Show both "what" and "why" when possible
+
+### Example Valid Frontmatter
+
+```yaml
+---
+title: Reference WhatsApp Architecture
+description: Research and analysis of WhatsApp's database architecture
+
+tags:
+  - reference
+  - inspiration
+  - whatsapp
+  - architecture
+---
+```
+
+### Common Mistakes to Avoid
+
+1. ❌ Colons in title field: `title: Reference: Platform Name`
+2. ❌ Ampersands in title: `title: Architecture & Design` → Use "and" instead
+3. ❌ Multi-line descriptions in frontmatter
+4. ❌ Special characters in tags (except hyphens)
+5. ❌ Missing closing `---` in frontmatter
+6. ❌ Extra whitespace or formatting in frontmatter
+7. ❌ Long descriptions (over 200 characters)
+8. ❌ Legal disclaimer text in description field
+
+### Validation
+
+Before committing MDX files:
+- Ensure frontmatter is valid YAML
+- Check that fumadocs can parse the file
+- Verify no colons in title field
+- Verify no ampersands in title field
+- Test that the document appears in the docs navigation
+- Ensure description is under 200 characters
+
+### File Naming Conventions
+
+- Use kebab-case: `database-design-v1.mdx`
+- Be descriptive: `whatsapp-architecture.mdx` not `wa-ref.mdx`
+- Include version numbers when applicable: `v1.mdx`, `v2.mdx`
+- Use `index.mdx` for directory landing pages
