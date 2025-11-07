@@ -1,6 +1,12 @@
 # tanstack-convex-hackaton
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Start, Convex, and more.
+## Main goal of the project
+
+I made this project to learn how to use convex and have an interesting application for me and my partner
+
+Also I'm taking some advantage of the tanstack-convex hackaton to speed up the development
+https://www.convex.dev/hackathons/tanstack
+
 
 ## Features
 
@@ -65,3 +71,9 @@ tanstack-convex-hackaton/
 - `pnpm run dev:setup`: Setup and configure your Convex project
 - `pnpm run check-types`: Check TypeScript types across all apps
 - `pnpm run check`: Run Biome formatting and linting
+
+
+## Credits
+
+
+This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Start, Convex, and more.
