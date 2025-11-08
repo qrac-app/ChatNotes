@@ -4,7 +4,6 @@ export default function Header() {
 	const links = [
 		{ to: "/", label: "Home" },
 		{ to: "/dashboard", label: "Dashboard" },
-		{ to: "/todos", label: "Todos" },
 	] as const;
 
 	return (
@@ -19,7 +18,7 @@ export default function Header() {
 						);
 					})}
 				</nav>
-				<div className="flex items-center gap-2"></div>
+				<div className="flex items-center gap-2" />
 			</div>
 			<hr />
 		</div>
