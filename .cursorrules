@@ -44,6 +44,7 @@ When working with these file types, apply the corresponding rules:
 2. **Use Convex patterns:** `query`, `mutation`, `action` from `_generated/server`
 3. **Use proper validation:** `v.string()`, `v.id()`, etc. from `convex/values`
 4. **Handle errors properly:** Use try/catch for async operations
+5. **Never use `confirm()` method:** Always use the `ConfirmationModal` component from `@/components/confirmation-modal` instead of the browser's `confirm()` method for better UX and consistency
 
 Refer to specific rule files in `.cursor/` for detailed guidelines.
 

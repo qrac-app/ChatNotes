@@ -1,14 +1,16 @@
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import type { Id } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import {
 	CheckSquare,
-	Edit,
 	MessageSquare,
 	MoreVertical,
-	Settings,
+	Pencil,
+	Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChannelSidebar } from "@/components/channel-sidebar";
+import { DeleteMessageModal } from "@/components/delete-message-modal";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { TodoListView } from "@/components/todo-list-view";
 import { Button } from "@/components/ui/button";
@@ -18,9 +20,105 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { cn, getDisplayName, getInitials, getUserColor } from "@/lib/utils";
+import { cn, getInitials, getUserColor } from "@/lib/utils";
+
+/**
+ * Component to get image URL from storage ID or fallback to imageUrl
+ */
+function useProfileImageUrl(
+	profile: {
+		imageStorageId?: Id<"_storage">;
+		imageUrl?: string | null;
+	} | null,
+) {
+	const imageUrl = useQuery(
+		api.profiles.getProfileImageUrl,
+		profile?.imageStorageId ? { storageId: profile.imageStorageId } : "skip",
+	);
+
+	return imageUrl || profile?.imageUrl || null;
+}
+
+/**
+ * Component to display author avatar with image from storage ID
+ */
+function AuthorAvatar({
+	authorProfile,
+	displayName,
+	userColor,
+}: {
+	authorProfile: {
+		_id: string;
+		name?: string | null;
+		username?: string | null;
+		imageStorageId?: Id<"_storage">;
+		imageUrl?: string | null;
+	} | null;
+	displayName: string;
+	userColor: string;
+}) {
+	const finalImageUrl = useProfileImageUrl(authorProfile);
+
+	return (
+		<div className="mb-1 flex items-center gap-2" style={{ color: userColor }}>
+			{finalImageUrl ? (
+				<img
+					src={finalImageUrl}
+					alt={displayName}
+					className="h-6 w-6 rounded-full object-cover"
+				/>
+			) : (
+				<div
+					className="flex h-6 w-6 items-center justify-center rounded-full font-semibold text-white text-xs"
+					style={{ backgroundColor: userColor }}
+				>
+					{getInitials(authorProfile?.name || null)}
+				</div>
+			)}
+			<span className="font-medium text-xs">{displayName}</span>
+		</div>
+	);
+}
+
+/**
+ * Component to display completedBy avatar (smaller size)
+ */
+function CompletedByAvatar({
+	completedByProfile,
+	completedByDisplayName,
+}: {
+	completedByProfile: {
+		_id: string;
+		name?: string | null;
+		username?: string | null;
+		imageStorageId?: Id<"_storage">;
+		imageUrl?: string | null;
+	} | null;
+	completedByDisplayName: string | null;
+}) {
+	const finalImageUrl = useProfileImageUrl(completedByProfile);
+	const userColor = getUserColor(completedByProfile?._id || "");
+
+	if (!completedByProfile) return null;
+
+	return finalImageUrl ? (
+		<img
+			src={finalImageUrl}
+			alt={completedByDisplayName || ""}
+			className="h-3 w-3 rounded-full object-cover"
+		/>
+	) : (
+		<div
+			className="flex h-3 w-3 items-center justify-center rounded-full font-semibold text-[8px] text-white"
+			style={{
+				backgroundColor: userColor,
+			}}
+		>
+			{getInitials(completedByProfile.name || null)}
+		</div>
+	);
+}
 
 interface ChannelChatProps {
 	channelId: Id<"groups">;
@@ -29,41 +127,45 @@ interface ChannelChatProps {
 export function ChannelChat({ channelId }: ChannelChatProps) {
 	const [viewMode, setViewMode] = useState<"chat" | "todos">("chat");
 	const currentUserId = useQuery(api.auth.getCurrentUserId);
-	const currentUser = useQuery(api.auth.getCurrentUser);
 	const group = useQuery(api.groups.getById, {
 		groupId: channelId,
+	});
+	const currentMembership = useQuery(api.channelMembers.checkMembership, {
+		channelId,
 	});
 	const todos = useQuery(api.messages.listTodosByGroup, {
 		groupId: channelId,
 	});
-	const [beforeTimestamp, setBeforeTimestamp] = useState<number | undefined>(
-		undefined,
-	);
-	const [allLoadedMessages, setAllLoadedMessages] = useState<Array<any>>([]);
-	const [isInitialLoad, setIsInitialLoad] = useState(true);
+	const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+	const [newestMessageTimestamp, setNewestMessageTimestamp] = useState<
+		number | null
+	>(null);
 
-	// Query for initial messages or older messages
-	const messagesData = useQuery(api.messages.listByGroup, {
-		groupId: channelId,
-		limit: 50,
-		beforeTimestamp: beforeTimestamp,
-	});
+	// Paginated query for messages
+	const { results, status, loadMore } = usePaginatedQuery(
+		api.messages.listByGroup,
+		{ groupId: channelId },
+		{ initialNumItems: 20 },
+	);
+
+	// Reverse results for display (oldest first, newest last)
+	const displayMessages = results ? [...results].reverse() : [];
 
 	const createMessage = useMutation(api.messages.create);
 	const updateMessage = useMutation(api.messages.update);
 	const convertToTodo = useMutation(api.messages.convertToTodo);
 	const convertToText = useMutation(api.messages.convertToText);
 	const toggleTodo = useMutation(api.messages.toggleTodo);
-	const updateGroup = useMutation(api.groups.update);
+	const deleteMessage = useMutation(api.messages.deleteMessage);
 	const [messageContent, setMessageContent] = useState("");
 	const [editingMessageId, setEditingMessageId] =
 		useState<Id<"messages"> | null>(null);
 	const [editContent, setEditContent] = useState("");
-	const [isEditingChannel, setIsEditingChannel] = useState(false);
-	const [channelName, setChannelName] = useState("");
-	const [channelDescription, setChannelDescription] = useState("");
-	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [shouldScrollToBottom, setShouldScrollToBottom] = useState(true);
+	const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+	const [deletingMessageId, setDeletingMessageId] =
+		useState<Id<"messages"> | null>(null);
+	const [isDeleting, setIsDeleting] = useState(false);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
 	const messagesContainerRef = useRef<HTMLDivElement>(null);
 	const messagesStartRef = useRef<HTMLDivElement>(null);
@@ -71,83 +173,73 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 	const editTextareaRef = useRef<HTMLTextAreaElement>(null);
 	const previousScrollHeightRef = useRef<number>(0);
 
-	// Update loaded messages when data changes
+	// Track newest message timestamp for auto-scroll detection
 	useEffect(() => {
-		if (messagesData) {
-			if (isInitialLoad) {
-				// Initial load: replace all messages
-				setAllLoadedMessages(messagesData.messages);
-				setIsInitialLoad(false);
-			} else if (beforeTimestamp !== undefined) {
-				// Loading older messages: prepend to existing messages
-				setAllLoadedMessages((prev) => [...messagesData.messages, ...prev]);
-				setIsLoadingMore(false);
-				// Reset beforeTimestamp after loading to allow new messages to come through
-				setBeforeTimestamp(undefined);
-			} else {
-				// New or updated messages arrived: merge with existing, keeping order
-				setAllLoadedMessages((prev) => {
-					// Create a map of existing messages by ID for quick lookup
-					const existingMap = new Map(prev.map((m) => [m._id, m]));
-
-					// Update existing messages or add new ones
-					messagesData.messages.forEach((message) => {
-						existingMap.set(message._id, message);
-					});
-
-					// Convert back to array and sort by createdAt
-					const merged = Array.from(existingMap.values());
-					return merged.sort((a, b) => a.createdAt - b.createdAt);
-				});
+		if (displayMessages.length > 0) {
+			const newest = displayMessages[displayMessages.length - 1];
+			if (newestMessageTimestamp === null) {
+				// Initial load: set the newest message timestamp
+				setNewestMessageTimestamp(newest.createdAt);
+			} else if (newest.createdAt > newestMessageTimestamp) {
+				// New messages detected: auto-scroll if user is near bottom
+				if (shouldScrollToBottom) {
+					setTimeout(() => {
+						messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+					}, 100);
+				}
+				setNewestMessageTimestamp(newest.createdAt);
 			}
 		}
-	}, [messagesData, isInitialLoad, beforeTimestamp]);
+	}, [displayMessages, newestMessageTimestamp, shouldScrollToBottom]);
 
 	// Reset when channel changes
 	useEffect(() => {
-		setAllLoadedMessages([]);
-		setBeforeTimestamp(undefined);
-		setIsInitialLoad(true);
+		setNewestMessageTimestamp(null);
 		setShouldScrollToBottom(true);
-		setIsEditingChannel(false);
+		setIsSidebarOpen(false);
 	}, [channelId]);
 
-	// Sync channel name and description when group changes
+	// Reset newest message timestamp when switching back to chat view
+	// This ensures we detect new messages that arrived while in todos view
 	useEffect(() => {
-		if (group) {
-			setChannelName(group.name);
-			setChannelDescription(group.description ?? "");
+		if (viewMode === "chat") {
+			// Reset to null so we can detect new messages when coming back from todos
+			setNewestMessageTimestamp(null);
+			// Also reset scroll behavior to auto-scroll to bottom
+			setShouldScrollToBottom(true);
+			// Force a small delay to ensure DOM is ready before setting up scroll listeners
+			// This helps ensure scroll detection works properly after remounting
 		}
-	}, [group]);
+	}, [viewMode]);
 
-	// For now, we'll use the current user info and generate display names from IDs
-	// In the future, we can optimize this with a batch query
-	const usersMap = useMemo(() => {
-		const map = new Map();
-		if (currentUser && currentUserId) {
-			map.set(currentUserId, {
-				id: currentUserId,
-				name: currentUser.name ?? null,
-				email: currentUser.email ?? null,
-				image: currentUser.image ?? null,
-			});
-		}
-		return map;
-	}, [currentUser, currentUserId]);
+	// Profile data is now included in messages from the backend
 
-	// Auto-scroll to bottom on initial load or when new messages arrive (but not when loading older ones)
+	// Auto-scroll to bottom on initial load
 	useEffect(() => {
-		if (shouldScrollToBottom && allLoadedMessages.length > 0) {
-			// Small delay to ensure DOM is updated
+		if (
+			shouldScrollToBottom &&
+			displayMessages.length > 0 &&
+			newestMessageTimestamp === null
+		) {
+			// Initial load: scroll to bottom
 			setTimeout(() => {
 				messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
 			}, 100);
 		}
-	}, [allLoadedMessages.length, shouldScrollToBottom]);
+	}, [displayMessages.length, shouldScrollToBottom, newestMessageTimestamp]);
 
 	// Preserve scroll position when loading older messages
 	useEffect(() => {
-		if (!isInitialLoad && !isLoadingMore && messagesContainerRef.current) {
+		if (status === "LoadingMore" && messagesContainerRef.current) {
+			// Store scroll height before loading
+			previousScrollHeightRef.current =
+				messagesContainerRef.current.scrollHeight;
+		}
+		if (
+			status !== "LoadingMore" &&
+			status !== "LoadingFirstPage" &&
+			messagesContainerRef.current
+		) {
 			const container = messagesContainerRef.current;
 			const previousScrollHeight = previousScrollHeightRef.current;
 			const currentScrollHeight = container.scrollHeight;
@@ -158,21 +250,14 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 				container.scrollTop = container.scrollTop + scrollDifference;
 			}
 		}
-	}, [allLoadedMessages.length, isInitialLoad, isLoadingMore]);
+	}, [displayMessages.length, status]);
 
 	// Load more messages when scrolling to top
-	const loadMoreMessages = () => {
-		if (
-			isLoadingMore ||
-			!messagesData?.hasMore ||
-			allLoadedMessages.length === 0
-		)
+	const loadMoreMessages = useCallback(() => {
+		if (status !== "CanLoadMore" || displayMessages.length === 0) {
 			return;
+		}
 
-		const oldestMessage = allLoadedMessages[0];
-		if (!oldestMessage) return;
-
-		setIsLoadingMore(true);
 		setShouldScrollToBottom(false);
 
 		// Store current scroll height before loading
@@ -181,23 +266,39 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 				messagesContainerRef.current.scrollHeight;
 		}
 
-		// Set beforeTimestamp to trigger query for older messages
-		setBeforeTimestamp(oldestMessage.createdAt);
-	};
+		// Load more messages using pagination
+		loadMore(20);
+	}, [status, displayMessages.length, loadMore]);
 
 	// Scroll detection for infinite scroll
+	// Re-run when viewMode changes to ensure listeners are set up after remounting
 	useEffect(() => {
+		// Only set up scroll detection when in chat view
+		if (viewMode !== "chat") return;
+
 		const container = messagesContainerRef.current;
 		if (!container) return;
 
+		let lastScrollTop = container.scrollTop;
+		let scrollTimeout: NodeJS.Timeout;
+
 		const handleScroll = () => {
-			// Check if scrolled near the top (within 200px)
-			if (
-				container.scrollTop < 200 &&
-				messagesData?.hasMore &&
-				!isLoadingMore
-			) {
-				loadMoreMessages();
+			const currentScrollTop = container.scrollTop;
+			const scrollDirection = currentScrollTop > lastScrollTop ? "down" : "up";
+			lastScrollTop = currentScrollTop;
+
+			// Clear any existing timeout
+			clearTimeout(scrollTimeout);
+
+			// Only check for loading more if user is scrolling UP (towards top)
+			// and has been near the top for a brief moment (debounce)
+			if (scrollDirection === "up") {
+				scrollTimeout = setTimeout(() => {
+					// Check if scrolled near the top (within 200px)
+					if (container.scrollTop < 200 && status === "CanLoadMore") {
+						loadMoreMessages();
+					}
+				}, 150); // Small debounce to prevent triggering while actively scrolling
 			}
 
 			// Check if scrolled to bottom - enable auto-scroll for new messages
@@ -210,8 +311,11 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 		};
 
 		container.addEventListener("scroll", handleScroll);
-		return () => container.removeEventListener("scroll", handleScroll);
-	}, [messagesData?.hasMore, isLoadingMore, allLoadedMessages]);
+		return () => {
+			container.removeEventListener("scroll", handleScroll);
+			clearTimeout(scrollTimeout);
+		};
+	}, [status, displayMessages.length, loadMoreMessages, viewMode]);
 
 	// Auto-resize textarea
 	useEffect(() => {
@@ -307,67 +411,45 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 	};
 
 	const handleToggleTodo = async (messageId: Id<"messages">) => {
-		// Optimistic update: immediately update the UI
-		setAllLoadedMessages((prev) => {
-			return prev.map((message) => {
-				if (message._id === messageId && message.type === "todo") {
-					const isCompleted = message.doneAt !== undefined;
-					return {
-						...message,
-						doneAt: isCompleted ? undefined : Date.now(),
-						completedBy: isCompleted ? undefined : (currentUserId ?? undefined),
-						updatedAt: Date.now(),
-					};
-				}
-				return message;
-			});
-		});
-
 		try {
 			await toggleTodo({ messageId });
-			// The query will automatically update with the server response
+			// Convex reactivity will automatically update the UI
 		} catch (error) {
 			console.error("Failed to toggle todo:", error);
-			// Revert optimistic update on error by refetching
-			// The query will automatically revert to the correct state
 		}
 	};
 
-	const handleStartEditChannel = () => {
-		if (group) {
-			setChannelName(group.name);
-			setChannelDescription(group.description ?? "");
-			setIsEditingChannel(true);
-		}
+	const handleOpenDeleteModal = (messageId: Id<"messages">) => {
+		setDeletingMessageId(messageId);
+		setDeleteModalOpen(true);
 	};
 
-	const handleCancelEditChannel = () => {
-		if (group) {
-			setChannelName(group.name);
-			setChannelDescription(group.description ?? "");
-		}
-		setIsEditingChannel(false);
+	const handleCloseDeleteModal = () => {
+		if (isDeleting) return; // Prevent closing while deleting
+		setDeleteModalOpen(false);
+		setDeletingMessageId(null);
+		setIsDeleting(false);
 	};
 
-	const handleSaveChannel = async () => {
-		if (!group || !channelName.trim()) {
-			handleCancelEditChannel();
-			return;
-		}
+	const handleDeleteMessage = async () => {
+		if (!deletingMessageId) return;
+
+		setIsDeleting(true);
 
 		try {
-			await updateGroup({
-				groupId: channelId,
-				name: channelName.trim(),
-				description: channelDescription.trim() || undefined,
-			});
-			setIsEditingChannel(false);
+			await deleteMessage({ messageId: deletingMessageId });
+			handleCloseDeleteModal();
+			// Convex reactivity will automatically update the UI
 		} catch (error) {
-			console.error("Failed to update channel:", error);
+			console.error("Failed to delete message:", error);
+			setIsDeleting(false);
+			handleCloseDeleteModal();
 		}
 	};
 
-	const isChannelOwner = group?.ownerId === currentUserId;
+	const messageToDelete = deletingMessageId
+		? displayMessages.find((m) => m._id === deletingMessageId)
+		: null;
 
 	// Calculate todo count
 	const todoCount = useMemo(() => {
@@ -401,439 +483,406 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 	}
 
 	return (
-		<div className="flex h-full flex-col overflow-hidden">
-			{/* Channel Header */}
-			<div className="shrink-0 border-border border-b bg-card p-4">
-				<div className="mx-auto max-w-4xl">
-					<div className="flex items-start justify-between gap-4">
-						<div className="flex-1">
-							{isEditingChannel ? (
-								<div className="space-y-3">
-									<Input
-										value={channelName}
-										onChange={(e) => setChannelName(e.target.value)}
-										placeholder="Channel name"
-										className="h-auto rounded-md border border-border bg-input p-2 font-bold text-card-foreground text-xl shadow-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0"
-										autoFocus
-										onKeyDown={(e) => {
-											if (e.key === "Enter") {
-												handleSaveChannel();
-											} else if (e.key === "Escape") {
-												handleCancelEditChannel();
-											}
-										}}
-									/>
-									<Textarea
-										value={channelDescription}
-										onChange={(e) => setChannelDescription(e.target.value)}
-										placeholder="Channel description (optional)"
-										className="min-h-[60px] resize-none rounded-md border border-border bg-input p-2 text-card-foreground text-sm shadow-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0"
-										onKeyDown={(e) => {
-											if (e.key === "Escape") {
-												handleCancelEditChannel();
-											}
-										}}
-									/>
-									<div className="flex gap-2">
-										<Button
-											size="sm"
-											onClick={handleSaveChannel}
-											disabled={!channelName.trim()}
-											className="bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
-										>
-											Save
-										</Button>
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={handleCancelEditChannel}
-											className="border-border bg-transparent text-foreground hover:bg-secondary"
-										>
-											Cancel
-										</Button>
-									</div>
-								</div>
-							) : (
-								<>
-									<h1 className="font-semibold text-card-foreground text-lg">
-										{group === undefined
-											? "Loading..."
-											: group === null
-												? "Channel not found"
-												: group.name}
-									</h1>
-									{group?.description && (
-										<p className="text-muted-foreground text-xs">
-											{group.description}
-										</p>
-									)}
-								</>
-							)}
+		<div className="flex h-full overflow-hidden">
+			{/* Main Chat Area */}
+			<div className="flex flex-1 flex-col overflow-hidden">
+				{/* Channel Header */}
+				<div className="shrink-0 border-border border-b bg-card p-4">
+					<div className="mx-auto max-w-4xl">
+						<div className="flex items-start justify-between gap-4">
+							<button
+								type="button"
+								onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+								className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
+							>
+								<h1 className="font-semibold text-card-foreground text-lg">
+									{group === undefined
+										? "Loading..."
+										: group === null
+											? "Channel not found"
+											: group.name}
+								</h1>
+								{group?.description && (
+									<p className="text-muted-foreground text-xs">
+										{group.description}
+									</p>
+								)}
+							</button>
 						</div>
-						{!isEditingChannel && group && isChannelOwner && (
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button
-										variant="ghost"
-										size="icon"
-										className="h-8 w-8 shrink-0 text-card-foreground hover:bg-secondary"
-									>
-										<Settings className="h-4 w-4" />
-									</Button>
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end">
-									<DropdownMenuItem onClick={handleStartEditChannel}>
-										<Edit className="mr-2 h-4 w-4" />
-										Edit Channel
-									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
+					</div>
+				</div>
+
+				{/* Second Header - Todo List Navigation */}
+				<div className="shrink-0 border-border border-b bg-card px-4 py-2">
+					<div className="mx-auto max-w-4xl">
+						<button
+							type="button"
+							onClick={() => setViewMode("todos")}
+							className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-muted"
+						>
+							<CheckSquare className="h-4 w-4 text-primary" />
+							<span className="font-medium text-foreground text-sm">
+								{todoCount > 0
+									? `${todoCount} todo${todoCount !== 1 ? "s" : ""}`
+									: "Todos"}
+							</span>
+						</button>
+					</div>
+				</div>
+
+				{/* Messages Window - Internal Scroll */}
+				<div
+					ref={messagesContainerRef}
+					className="chat-scrollbar relative flex-1 overflow-y-auto bg-muted"
+				>
+					{/* Background Pattern */}
+					<div
+						className="pointer-events-none absolute inset-0 opacity-5"
+						style={{
+							backgroundImage: `url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpattern id='grid' width='100' height='100' patternUnits='userSpaceOnUse'%3E%3Cpath d='M 100 0 L 0 0 0 100' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23grid)' /%3E%3C/svg%3E")`,
+						}}
+					/>
+					<div className="relative z-10 mx-auto max-w-4xl p-4">
+						{status === "LoadingFirstPage" ? (
+							<div className="flex min-h-full items-center justify-center py-8">
+								<p className="text-muted-foreground">Loading messages...</p>
+							</div>
+						) : displayMessages.length === 0 ? (
+							<div className="flex min-h-full items-center justify-center py-8">
+								<p className="text-muted-foreground">
+									No messages yet. Start the conversation!
+								</p>
+							</div>
+						) : (
+							<div className="space-y-2">
+								{/* Loading indicator at top when loading more */}
+								{status === "LoadingMore" && (
+									<div className="sticky top-0 z-10 flex items-center justify-center bg-muted/80 py-2 backdrop-blur-sm">
+										<p className="text-muted-foreground text-sm">
+											Loading older messages...
+										</p>
+									</div>
+								)}
+								<div ref={messagesStartRef} />
+								{/* Indicator when reached the beginning of conversation */}
+								{status === "Exhausted" && displayMessages.length > 0 && (
+									<div className="flex items-center justify-center py-4">
+										<div className="flex items-center gap-2 rounded-full bg-muted/50 px-4 py-2">
+											<div className="h-1 w-1 rounded-full bg-muted-foreground/50" />
+											<p className="font-medium text-muted-foreground text-xs">
+												You've reached the beginning of the conversation
+											</p>
+											<div className="h-1 w-1 rounded-full bg-muted-foreground/50" />
+										</div>
+									</div>
+								)}
+								{displayMessages.map((message) => {
+									const isOwnMessage = currentUserId === message.authorId;
+									const isEditing = editingMessageId === message._id;
+
+									// Use profile data from message
+									const authorProfile = message.authorProfile;
+									const displayName =
+										authorProfile?.name ||
+										authorProfile?.username ||
+										"Unknown User";
+									const userColor = getUserColor(
+										authorProfile?._id || message.authorId,
+									);
+
+									// Get completed by user info from profile
+									const completedByProfile = message.completedByProfile;
+									const completedByDisplayName =
+										completedByProfile?.name ||
+										completedByProfile?.username ||
+										null;
+
+									return (
+										<div
+											key={message._id}
+											className={cn(
+												"group flex w-full items-start",
+												isOwnMessage ? "justify-end" : "justify-start",
+											)}
+										>
+											{/* Floating action button for own messages */}
+											{isOwnMessage && !isEditing && (
+												<div className="mr-2 flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+													<DropdownMenu>
+														<DropdownMenuTrigger asChild>
+															<Button
+																variant="ghost"
+																size="icon"
+																className="h-8 w-8 rounded-full border bg-background/90 shadow-md backdrop-blur-sm hover:bg-accent"
+															>
+																<MoreVertical className="h-4 w-4" />
+															</Button>
+														</DropdownMenuTrigger>
+														<DropdownMenuContent align="end">
+															<DropdownMenuItem
+																onClick={() =>
+																	handleStartEdit(message._id, message.content)
+																}
+															>
+																<Pencil className="mr-2 h-4 w-4" />
+																Edit
+															</DropdownMenuItem>
+															{message.type === "text" && (
+																<DropdownMenuItem
+																	onClick={() =>
+																		handleConvertToTodo(message._id)
+																	}
+																>
+																	<CheckSquare className="mr-2 h-4 w-4" />
+																	Convert to Todo
+																</DropdownMenuItem>
+															)}
+															{message.type === "todo" && (
+																<DropdownMenuItem
+																	onClick={() =>
+																		handleConvertToText(message._id)
+																	}
+																>
+																	<MessageSquare className="mr-2 h-4 w-4" />
+																	Convert to Message
+																</DropdownMenuItem>
+															)}
+															<DropdownMenuItem
+																onClick={() =>
+																	handleOpenDeleteModal(message._id)
+																}
+																className="text-red-600 focus:text-red-600"
+															>
+																<Trash2 className="mr-2 h-4 w-4" />
+																Delete
+															</DropdownMenuItem>
+														</DropdownMenuContent>
+													</DropdownMenu>
+												</div>
+											)}
+											<div
+												className={cn(
+													"relative min-w-0 max-w-[65%] rounded-lg px-4 py-2.5 shadow-md",
+													isOwnMessage
+														? "[background-color:var(--message-own)] [color:var(--message-own-foreground)]"
+														: "[background-color:var(--message-other)] [color:var(--message-other-foreground)]",
+												)}
+											>
+												{!isOwnMessage && (
+													<AuthorAvatar
+														authorProfile={authorProfile}
+														displayName={displayName}
+														userColor={userColor}
+													/>
+												)}
+												{isEditing ? (
+													<div className="space-y-2">
+														<Textarea
+															ref={editTextareaRef}
+															value={editContent}
+															onChange={(e) => setEditContent(e.target.value)}
+															className={cn(
+																"max-h-[120px] min-h-[40px] resize-none text-sm",
+																isOwnMessage
+																	? "border-white/20 bg-white/10 text-white placeholder:text-white/70"
+																	: "",
+															)}
+															rows={1}
+															autoFocus
+															onKeyDown={(e) => {
+																if (e.key === "Enter" && !e.shiftKey) {
+																	e.preventDefault();
+																	if (editContent.trim()) {
+																		handleSaveEdit(message._id);
+																	}
+																}
+															}}
+														/>
+														<div className="flex gap-2">
+															<Button
+																size="sm"
+																variant={isOwnMessage ? "secondary" : "default"}
+																onClick={() => handleSaveEdit(message._id)}
+															>
+																Save
+															</Button>
+															<Button
+																variant="outline"
+																size="sm"
+																onClick={handleCancelEdit}
+															>
+																Cancel
+															</Button>
+														</div>
+													</div>
+												) : (
+													<>
+														<div className="flex items-start gap-2">
+															{message.type === "todo" && (
+																<button
+																	type="button"
+																	onClick={() => handleToggleTodo(message._id)}
+																	role="checkbox"
+																	aria-checked={!!message.doneAt}
+																	aria-label={
+																		message.doneAt
+																			? "Mark todo as pending"
+																			: "Mark todo as completed"
+																	}
+																	className={cn(
+																		"mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-2 transition-colors hover:opacity-80",
+																		message.doneAt
+																			? isOwnMessage
+																				? "border-white/50 bg-white/20"
+																				: "border-muted-foreground/50 bg-muted"
+																			: isOwnMessage
+																				? "border-white/50 hover:bg-white/10"
+																				: "border-muted-foreground/50 hover:bg-muted/50",
+																	)}
+																>
+																	{message.doneAt && (
+																		<CheckSquare
+																			className={cn(
+																				"h-3.5 w-3.5",
+																				isOwnMessage
+																					? "text-white"
+																					: "text-foreground",
+																			)}
+																		/>
+																	)}
+																</button>
+															)}
+															<div
+																className={cn(
+																	"min-w-0 flex-1 whitespace-pre-wrap break-words text-sm",
+																	message.type === "todo" && message.doneAt
+																		? "line-through opacity-70"
+																		: "",
+																)}
+																style={{
+																	wordBreak: "break-word",
+																	overflowWrap: "anywhere",
+																}}
+															>
+																{message.content}
+															</div>
+														</div>
+														<div
+															className={cn(
+																"mt-1 flex flex-col gap-1 text-muted-foreground text-xs",
+															)}
+														>
+															<div className="flex items-center gap-1">
+																{message.editedAt && (
+																	<span className="italic">(edited)</span>
+																)}
+																{message.type === "todo" && (
+																	<span>
+																		{message.doneAt ? "Completed" : "Pending"}
+																	</span>
+																)}
+															</div>
+															{/* Badge showing who completed the todo */}
+															{message.type === "todo" &&
+																message.doneAt &&
+																message.completedBy &&
+																completedByProfile && (
+																	<div className="flex items-center gap-1">
+																		<span className="text-[10px]">
+																			Completed by:
+																		</span>
+																		<div
+																			className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]"
+																			style={{
+																				backgroundColor:
+																					getUserColor(completedByProfile._id) +
+																					"20",
+																				color: getUserColor(
+																					completedByProfile._id,
+																				),
+																			}}
+																		>
+																			<CompletedByAvatar
+																				completedByProfile={completedByProfile}
+																				completedByDisplayName={
+																					completedByDisplayName
+																				}
+																			/>
+																			{completedByDisplayName}
+																		</div>
+																	</div>
+																)}
+														</div>
+													</>
+												)}
+											</div>
+										</div>
+									);
+								})}
+								<div ref={messagesEndRef} />
+							</div>
 						)}
+					</div>
+				</div>
+
+				{/* Message Input */}
+				<div className="shrink-0 border-border border-t bg-card p-4">
+					<div className="mx-auto max-w-4xl">
+						<form onSubmit={handleSendMessage} className="flex gap-3">
+							<div className="flex flex-1 items-end gap-2 rounded-xl border border-border bg-input px-4 py-2.5 shadow-sm transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+								<EmojiPicker
+									onEmojiSelect={(emoji) => {
+										setMessageContent((prev) => prev + emoji);
+									}}
+								/>
+								<Textarea
+									ref={textareaRef}
+									value={messageContent}
+									onChange={(e) => setMessageContent(e.target.value)}
+									placeholder="Type a message..."
+									className="max-h-[120px] min-h-[40px] resize-none border-0 bg-input text-foreground text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0"
+									rows={1}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" && !e.shiftKey) {
+											e.preventDefault();
+											if (messageContent.trim()) {
+												handleSendMessage(e);
+											}
+										}
+									}}
+								/>
+							</div>
+							<Button
+								type="submit"
+								disabled={!messageContent.trim()}
+								className="rounded-xl bg-primary px-6 font-semibold text-primary-foreground shadow-md transition-all hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								Send
+							</Button>
+						</form>
 					</div>
 				</div>
 			</div>
 
-			{/* Second Header - Todo List Navigation */}
-			<div className="shrink-0 border-border border-b bg-card px-4 py-2">
-				<div className="mx-auto max-w-4xl">
-					<button
-						type="button"
-						onClick={() => setViewMode("todos")}
-						className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-muted"
-					>
-						<CheckSquare className="h-4 w-4 text-primary" />
-						<span className="font-medium text-foreground text-sm">
-							{todoCount > 0
-								? `${todoCount} todo${todoCount !== 1 ? "s" : ""}`
-								: "Todos"}
-						</span>
-					</button>
-				</div>
-			</div>
-
-			{/* Messages Window - Internal Scroll */}
-			<div
-				ref={messagesContainerRef}
-				className="relative flex-1 overflow-y-auto bg-muted"
-			>
-				{/* Background Pattern */}
-				<div
-					className="pointer-events-none absolute inset-0 opacity-5"
-					style={{
-						backgroundImage: `url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpattern id='grid' width='100' height='100' patternUnits='userSpaceOnUse'%3E%3Cpath d='M 100 0 L 0 0 0 100' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23grid)' /%3E%3C/svg%3E")`,
-					}}
+			{/* Right Sidebar */}
+			{group && currentUserId && (
+				<ChannelSidebar
+					channelId={channelId}
+					isOpen={isSidebarOpen}
+					onClose={() => setIsSidebarOpen(false)}
+					currentUserId={currentUserId}
+					currentUserRole={currentMembership?.role ?? null}
 				/>
-				<div className="relative z-10 mx-auto max-w-4xl p-4">
-					{messagesData === undefined ? (
-						<div className="flex min-h-full items-center justify-center py-8">
-							<p className="text-muted-foreground">Loading messages...</p>
-						</div>
-					) : messagesData === null ? (
-						<div className="flex min-h-full items-center justify-center py-8">
-							<p className="text-muted-foreground">
-								Unable to load messages. Please try again.
-							</p>
-						</div>
-					) : allLoadedMessages.length === 0 ? (
-						<div className="flex min-h-full items-center justify-center py-8">
-							<p className="text-muted-foreground">
-								No messages yet. Start the conversation!
-							</p>
-						</div>
-					) : (
-						<div className="space-y-2">
-							{/* Loading indicator at top when loading more */}
-							{isLoadingMore && (
-								<div className="flex items-center justify-center py-2">
-									<p className="text-muted-foreground text-sm">
-										Loading older messages...
-									</p>
-								</div>
-							)}
-							<div ref={messagesStartRef} />
-							{allLoadedMessages.map((message) => {
-								const isOwnMessage = currentUserId === message.authorId;
-								const isEditing = editingMessageId === message._id;
-								const user = usersMap.get(message.authorId);
-								const displayName = getDisplayName(
-									user?.name,
-									user?.email,
-									message.authorId,
-								);
-								const userColor = getUserColor(message.authorId);
+			)}
 
-								// Get completed by user info
-								const completedByUser = message.completedBy
-									? usersMap.get(message.completedBy)
-									: null;
-								const completedByDisplayName = message.completedBy
-									? getDisplayName(
-											completedByUser?.name,
-											completedByUser?.email,
-											message.completedBy,
-										)
-									: null;
-
-								return (
-									<div
-										key={message._id}
-										className={cn(
-											"group flex w-full items-start",
-											isOwnMessage ? "justify-end" : "justify-start",
-										)}
-									>
-										{/* Floating action button for own messages */}
-										{isOwnMessage && !isEditing && (
-											<div className="mr-2 flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
-												<DropdownMenu>
-													<DropdownMenuTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 rounded-full border bg-background/90 shadow-md backdrop-blur-sm hover:bg-accent"
-														>
-															<MoreVertical className="h-4 w-4" />
-														</Button>
-													</DropdownMenuTrigger>
-													<DropdownMenuContent align="end">
-														<DropdownMenuItem
-															onClick={() =>
-																handleStartEdit(message._id, message.content)
-															}
-														>
-															Edit
-														</DropdownMenuItem>
-														{message.type === "text" && (
-															<DropdownMenuItem
-																onClick={() => handleConvertToTodo(message._id)}
-															>
-																<CheckSquare className="mr-2 h-4 w-4" />
-																Convert to Todo
-															</DropdownMenuItem>
-														)}
-														{message.type === "todo" && (
-															<DropdownMenuItem
-																onClick={() => handleConvertToText(message._id)}
-															>
-																<MessageSquare className="mr-2 h-4 w-4" />
-																Convert to Message
-															</DropdownMenuItem>
-														)}
-													</DropdownMenuContent>
-												</DropdownMenu>
-											</div>
-										)}
-										<div
-											className={cn(
-												"relative max-w-[65%] rounded-lg px-4 py-2.5 shadow-md",
-												isOwnMessage
-													? "[background-color:var(--message-own)] [color:var(--message-own-foreground)]"
-													: "[background-color:var(--message-other)] [color:var(--message-other-foreground)]",
-											)}
-										>
-											{!isOwnMessage && (
-												<div
-													className="mb-1 flex items-center gap-2"
-													style={{ color: userColor }}
-												>
-													<div
-														className="flex h-6 w-6 items-center justify-center rounded-full font-semibold text-white text-xs"
-														style={{ backgroundColor: userColor }}
-													>
-														{getInitials(user?.name, user?.email)}
-													</div>
-													<span className="font-medium text-xs">
-														{displayName}
-													</span>
-												</div>
-											)}
-											{isEditing ? (
-												<div className="space-y-2">
-													<Textarea
-														ref={editTextareaRef}
-														value={editContent}
-														onChange={(e) => setEditContent(e.target.value)}
-														className={cn(
-															"max-h-[120px] min-h-[40px] resize-none text-sm",
-															isOwnMessage
-																? "border-white/20 bg-white/10 text-white placeholder:text-white/70"
-																: "",
-														)}
-														rows={1}
-														autoFocus
-														onKeyDown={(e) => {
-															if (e.key === "Enter" && !e.shiftKey) {
-																e.preventDefault();
-																if (editContent.trim()) {
-																	handleSaveEdit(message._id);
-																}
-															}
-														}}
-													/>
-													<div className="flex gap-2">
-														<Button
-															size="sm"
-															variant={isOwnMessage ? "secondary" : "default"}
-															onClick={() => handleSaveEdit(message._id)}
-														>
-															Save
-														</Button>
-														<Button
-															variant="outline"
-															size="sm"
-															onClick={handleCancelEdit}
-														>
-															Cancel
-														</Button>
-													</div>
-												</div>
-											) : (
-												<>
-													<div className="flex items-start gap-2">
-														{message.type === "todo" && (
-															<button
-																type="button"
-																onClick={() => handleToggleTodo(message._id)}
-																role="checkbox"
-																aria-checked={!!message.doneAt}
-																aria-label={
-																	message.doneAt
-																		? "Mark todo as pending"
-																		: "Mark todo as completed"
-																}
-																className={cn(
-																	"mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-2 transition-colors hover:opacity-80",
-																	message.doneAt
-																		? isOwnMessage
-																			? "border-white/50 bg-white/20"
-																			: "border-muted-foreground/50 bg-muted"
-																		: isOwnMessage
-																			? "border-white/50 hover:bg-white/10"
-																			: "border-muted-foreground/50 hover:bg-muted/50",
-																)}
-															>
-																{message.doneAt && (
-																	<CheckSquare
-																		className={cn(
-																			"h-3.5 w-3.5",
-																			isOwnMessage
-																				? "text-white"
-																				: "text-foreground",
-																		)}
-																	/>
-																)}
-															</button>
-														)}
-														<div
-															className={cn(
-																"flex-1 whitespace-pre-wrap break-words text-sm",
-																message.type === "todo" && message.doneAt
-																	? "line-through opacity-70"
-																	: "",
-															)}
-														>
-															{message.content}
-														</div>
-													</div>
-													<div
-														className={cn(
-															"mt-1 flex flex-col gap-1 text-muted-foreground text-xs",
-														)}
-													>
-														<div className="flex items-center gap-1">
-															{message.editedAt && (
-																<span className="italic">(edited)</span>
-															)}
-															{message.type === "todo" && (
-																<span>
-																	{message.doneAt ? "Completed" : "Pending"}
-																</span>
-															)}
-														</div>
-														{/* Badge showing who completed the todo */}
-														{message.type === "todo" &&
-															message.doneAt &&
-															message.completedBy && (
-																<div className="flex items-center gap-1">
-																	<span className="text-[10px]">
-																		Completed by:
-																	</span>
-																	<div
-																		className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]"
-																		style={{
-																			backgroundColor:
-																				getUserColor(message.completedBy) +
-																				"20",
-																			color: getUserColor(message.completedBy),
-																		}}
-																	>
-																		<div
-																			className="flex h-3 w-3 items-center justify-center rounded-full font-semibold text-[8px] text-white"
-																			style={{
-																				backgroundColor: getUserColor(
-																					message.completedBy,
-																				),
-																			}}
-																		>
-																			{getInitials(
-																				completedByUser?.name,
-																				completedByUser?.email,
-																			)}
-																		</div>
-																		{completedByDisplayName}
-																	</div>
-																</div>
-															)}
-													</div>
-												</>
-											)}
-										</div>
-									</div>
-								);
-							})}
-							<div ref={messagesEndRef} />
-						</div>
-					)}
-				</div>
-			</div>
-
-			{/* Message Input */}
-			<div className="shrink-0 border-border border-t bg-card p-4">
-				<div className="mx-auto max-w-4xl">
-					<form onSubmit={handleSendMessage} className="flex gap-3">
-						<div className="flex flex-1 items-end gap-2 rounded-xl border border-border bg-input px-4 py-2.5 shadow-sm transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
-							<EmojiPicker
-								onEmojiSelect={(emoji) => {
-									setMessageContent((prev) => prev + emoji);
-								}}
-							/>
-							<Textarea
-								ref={textareaRef}
-								value={messageContent}
-								onChange={(e) => setMessageContent(e.target.value)}
-								placeholder="Type a message..."
-								className="max-h-[120px] min-h-[40px] resize-none border-0 bg-input text-foreground text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0"
-								rows={1}
-								onKeyDown={(e) => {
-									if (e.key === "Enter" && !e.shiftKey) {
-										e.preventDefault();
-										if (messageContent.trim()) {
-											handleSendMessage(e);
-										}
-									}
-								}}
-							/>
-						</div>
-						<Button
-							type="submit"
-							disabled={!messageContent.trim()}
-							className="rounded-xl bg-primary px-6 font-semibold text-primary-foreground shadow-md transition-all hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							Send
-						</Button>
-					</form>
-				</div>
-			</div>
+			{/* Delete Confirmation Modal */}
+			<DeleteMessageModal
+				isOpen={deleteModalOpen}
+				onClose={handleCloseDeleteModal}
+				onConfirm={handleDeleteMessage}
+				messageType={messageToDelete?.type === "todo" ? "todo" : "message"}
+				isDeleting={isDeleting}
+			/>
 		</div>
 	);
 }

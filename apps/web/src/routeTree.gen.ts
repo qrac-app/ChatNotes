@@ -9,14 +9,14 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as ChannelsRouteImport } from './routes/channels'
+import { Route as JoinRequestsRouteImport } from './routes/join-requests'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ChannelsChannelIdRouteImport } from './routes/channels.$channelId'
+import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
-const ChannelsRoute = ChannelsRouteImport.update({
-  id: '/channels',
-  path: '/channels',
+const JoinRequestsRoute = JoinRequestsRouteImport.update({
+  id: '/join-requests',
+  path: '/join-requests',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -24,10 +24,10 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ChannelsChannelIdRoute = ChannelsChannelIdRouteImport.update({
-  id: '/$channelId',
-  path: '/$channelId',
-  getParentRoute: () => ChannelsRoute,
+const SettingsProfileRoute = SettingsProfileRouteImport.update({
+  id: '/settings/profile',
+  path: '/settings/profile',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
@@ -37,44 +37,45 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/channels': typeof ChannelsRouteWithChildren
-  '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/join-requests': typeof JoinRequestsRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/channels': typeof ChannelsRouteWithChildren
-  '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/join-requests': typeof JoinRequestsRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/channels': typeof ChannelsRouteWithChildren
-  '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/join-requests': typeof JoinRequestsRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/channels' | '/channels/$channelId' | '/api/auth/$'
+  fullPaths: '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/channels' | '/channels/$channelId' | '/api/auth/$'
-  id: '__root__' | '/' | '/channels' | '/channels/$channelId' | '/api/auth/$'
+  to: '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
+  id: '__root__' | '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ChannelsRoute: typeof ChannelsRouteWithChildren
+  JoinRequestsRoute: typeof JoinRequestsRoute
+  SettingsProfileRoute: typeof SettingsProfileRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/channels': {
-      id: '/channels'
-      path: '/channels'
-      fullPath: '/channels'
-      preLoaderRoute: typeof ChannelsRouteImport
+    '/join-requests': {
+      id: '/join-requests'
+      path: '/join-requests'
+      fullPath: '/join-requests'
+      preLoaderRoute: typeof JoinRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -84,12 +85,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/channels/$channelId': {
-      id: '/channels/$channelId'
-      path: '/$channelId'
-      fullPath: '/channels/$channelId'
-      preLoaderRoute: typeof ChannelsChannelIdRouteImport
-      parentRoute: typeof ChannelsRoute
+    '/settings/profile': {
+      id: '/settings/profile'
+      path: '/settings/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof SettingsProfileRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
       id: '/api/auth/$'
@@ -101,21 +102,10 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface ChannelsRouteChildren {
-  ChannelsChannelIdRoute: typeof ChannelsChannelIdRoute
-}
-
-const ChannelsRouteChildren: ChannelsRouteChildren = {
-  ChannelsChannelIdRoute: ChannelsChannelIdRoute,
-}
-
-const ChannelsRouteWithChildren = ChannelsRoute._addFileChildren(
-  ChannelsRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ChannelsRoute: ChannelsRouteWithChildren,
+  JoinRequestsRoute: JoinRequestsRoute,
+  SettingsProfileRoute: SettingsProfileRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

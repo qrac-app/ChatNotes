@@ -1,6 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
-import type { Id } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
+import type {
+	Doc,
+	Id,
+} from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
 import {
 	Authenticated,
 	AuthLoading,
@@ -8,9 +11,12 @@ import {
 	useMutation,
 	useQuery,
 } from "convex/react";
-import { Plus, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Inbox, LogIn, Plus, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { ChannelChat } from "@/components/channel-chat";
+import { JoinChannelModal } from "@/components/join-channel-modal";
+import SignInForm from "@/components/sign-in-form";
+import SignUpForm from "@/components/sign-up-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import UserMenu from "@/components/user-menu";
@@ -21,13 +27,30 @@ export const Route = createFileRoute("/")({
 });
 
 function HomeComponent() {
+	const navigate = useNavigate();
 	const [newChannelName, setNewChannelName] = useState("");
 	const [searchQuery, setSearchQuery] = useState("");
 	const [isCreatingChannel, setIsCreatingChannel] = useState(false);
+	const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 	const [selectedChannelId, setSelectedChannelId] =
 		useState<Id<"groups"> | null>(null);
 	const groups = useQuery(api.groups.list);
 	const createGroup = useMutation(api.groups.create);
+	const pendingRequestsCount = useQuery(api.joinRequests.listMyPendingRequests);
+	const currentProfile = useQuery(api.profiles.getCurrentProfile);
+
+	// Redirect to profile settings if user doesn't have a profile
+	useEffect(() => {
+		if (
+			currentProfile !== undefined &&
+			currentProfile !== null &&
+			"_isTemporary" in currentProfile
+		) {
+			navigate({
+				to: "/settings/profile",
+			});
+		}
+	}, [currentProfile, navigate]);
 
 	const handleCreateChannel = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -37,7 +60,6 @@ function HomeComponent() {
 			const newGroup = await createGroup({
 				name: newChannelName.trim(),
 				type: "group",
-				isPrivate: false,
 			});
 			setNewChannelName("");
 			setIsCreatingChannel(false);
@@ -58,6 +80,25 @@ function HomeComponent() {
 		);
 	}, [groups, searchQuery]);
 
+	// Show loading while checking profile or redirecting
+	if (currentProfile === undefined) {
+		return (
+			<div className="flex h-full items-center justify-center">
+				<p className="text-muted-foreground">Loading...</p>
+			</div>
+		);
+	}
+
+	// If user has temporary profile, redirect will happen via useEffect
+	// Show loading during redirect
+	if (currentProfile && "_isTemporary" in currentProfile) {
+		return (
+			<div className="flex h-full items-center justify-center">
+				<p className="text-muted-foreground">Redirecting to profile setup...</p>
+			</div>
+		);
+	}
+
 	return (
 		<>
 			<Authenticated>
@@ -66,9 +107,9 @@ function HomeComponent() {
 					<div className="flex w-80 shrink-0 flex-col border-sidebar-border border-r bg-sidebar">
 						{/* Sidebar Header */}
 						<div className="shrink-0 border-sidebar-border border-b bg-sidebar p-4">
-							<div className="mb-4 flex items-center justify-between">
+							<div className="mb-4 flex items-center justify-between gap-2">
 								<h1 className="font-bold text-sidebar-foreground text-xl">
-									Channels
+									ChatNotes
 								</h1>
 								<UserMenu />
 							</div>
@@ -97,16 +138,44 @@ function HomeComponent() {
 								)}
 							</div>
 
-							{/* Create Channel Button */}
+							{/* Channel Action Buttons */}
 							{!isCreatingChannel ? (
-								<Button
-									onClick={() => setIsCreatingChannel(true)}
-									className="w-full border-border bg-input font-semibold text-foreground hover:border-ring hover:bg-secondary"
-									variant="outline"
-								>
-									<Plus className="mr-2 h-4 w-4" />
-									New Channel
-								</Button>
+								<div className="space-y-2">
+									<Button
+										onClick={() => setIsJoinModalOpen(true)}
+										className="w-full"
+										variant="default"
+									>
+										<LogIn className="mr-2 h-4 w-4" />
+										Join Channel
+									</Button>
+									{(pendingRequestsCount?.length || 0) > 0 && (
+										<Button
+											asChild
+											className="relative w-full"
+											variant="secondary"
+										>
+											<Link to="/join-requests">
+												<Inbox className="mr-2 h-4 w-4" />
+												Join Requests
+												{pendingRequestsCount &&
+													pendingRequestsCount.length > 0 && (
+														<span className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-white text-xs">
+															{pendingRequestsCount.length}
+														</span>
+													)}
+											</Link>
+										</Button>
+									)}
+									<Button
+										onClick={() => setIsCreatingChannel(true)}
+										className="w-full border-border bg-input font-semibold text-foreground hover:border-ring hover:bg-secondary"
+										variant="outline"
+									>
+										<Plus className="mr-2 h-4 w-4" />
+										New Channel
+									</Button>
+								</div>
 							) : (
 								<form onSubmit={handleCreateChannel} className="space-y-2">
 									<Input
@@ -163,18 +232,20 @@ function HomeComponent() {
 								<div className="p-4 text-center text-muted-foreground text-sm">
 									{searchQuery
 										? "No channels found"
-										: "No channels yet. Create one above!"}
+										: "No channels yet. Create or join one above!"}
 								</div>
 							) : (
-								<div className="divide-y divide-sidebar-border">
-									{filteredGroups?.map((group) => (
-										<ChannelListItem
-											key={group._id}
-											group={group}
-											isActive={selectedChannelId === group._id}
-											onClick={() => setSelectedChannelId(group._id)}
-										/>
-									))}
+								<div className="space-y-2">
+									<div className="divide-y divide-sidebar-border">
+										{filteredGroups?.map((group) => (
+											<ChannelListItem
+												key={group._id}
+												group={group}
+												isActive={selectedChannelId === group._id}
+												onClick={() => setSelectedChannelId(group._id)}
+											/>
+										))}
+									</div>
 								</div>
 							)}
 						</div>
@@ -200,23 +271,37 @@ function HomeComponent() {
 				</div>
 			</Authenticated>
 			<Unauthenticated>
-				<div className="flex h-full items-center justify-center p-4">
-					<div className="text-center">
-						<h2 className="mb-2 font-semibold text-xl">
-							Authentication Required
-						</h2>
-						<p className="mb-4 text-muted-foreground">
-							Please sign in to view channels
-						</p>
-					</div>
-				</div>
+				<AuthPage />
 			</Unauthenticated>
 			<AuthLoading>
 				<div className="flex h-full items-center justify-center">
 					<p>Loading...</p>
 				</div>
 			</AuthLoading>
+
+			{/* Join Channel Modal */}
+			<JoinChannelModal
+				isOpen={isJoinModalOpen}
+				onClose={() => setIsJoinModalOpen(false)}
+				onSuccess={() => {
+					// Optionally refresh the channels list or show a notification
+				}}
+			/>
 		</>
+	);
+}
+
+function AuthPage() {
+	const [showSignUp, setShowSignUp] = useState(false);
+
+	return (
+		<div className="flex h-full items-center justify-center p-4">
+			{showSignUp ? (
+				<SignUpForm onSwitchToSignIn={() => setShowSignUp(false)} />
+			) : (
+				<SignInForm onSwitchToSignUp={() => setShowSignUp(true)} />
+			)}
+		</div>
 	);
 }
 
@@ -225,7 +310,7 @@ function ChannelListItem({
 	isActive,
 	onClick,
 }: {
-	group: any;
+	group: Doc<"groups">;
 	isActive: boolean;
 	onClick: () => void;
 }) {

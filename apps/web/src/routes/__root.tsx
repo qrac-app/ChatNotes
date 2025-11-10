@@ -79,12 +79,14 @@ function RootDocument() {
 			client={context.convexClient}
 			authClient={authClient}
 		>
-			<html lang="en" className="dark">
+			<html lang="en" className="dark" suppressHydrationWarning>
 				<head>
 					<HeadContent />
 				</head>
-				<body>
-					<div className="h-svh">{isFetching ? <Loader /> : <Outlet />}</div>
+				<body suppressHydrationWarning>
+					<div className="h-svh" suppressHydrationWarning>
+						{isFetching ? <Loader /> : <Outlet />}
+					</div>
 					<Toaster richColors />
 					<TanStackRouterDevtools position="bottom-left" />
 					<Scripts />

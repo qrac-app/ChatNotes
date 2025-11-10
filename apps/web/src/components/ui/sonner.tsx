@@ -1,14 +1,13 @@
 "use client";
 
-import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-	const { theme = "system" } = useTheme();
-
+	// Use dark theme to match the app's dark mode
+	// Fixed value prevents hydration mismatch
 	return (
 		<Sonner
-			theme={theme as ToasterProps["theme"]}
+			theme="dark"
 			className="toaster group"
 			style={
 				{

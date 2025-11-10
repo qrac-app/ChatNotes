@@ -9,13 +9,17 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as channelMembers from "../channelMembers.js";
 import type * as env from "../env.js";
 import type * as groups from "../groups.js";
 import type * as healthCheck from "../healthCheck.js";
 import type * as http from "../http.js";
+import type * as joinRequests from "../joinRequests.js";
+import type * as memberInvitations from "../memberInvitations.js";
 import type * as messages from "../messages.js";
+import type * as migrations from "../migrations.js";
 import type * as privateData from "../privateData.js";
-import type * as users from "../users.js";
+import type * as profiles from "../profiles.js";
 
 import type {
 	ApiFromModules,
@@ -33,13 +37,17 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
 	auth: typeof auth;
+	channelMembers: typeof channelMembers;
 	env: typeof env;
 	groups: typeof groups;
 	healthCheck: typeof healthCheck;
 	http: typeof http;
+	joinRequests: typeof joinRequests;
+	memberInvitations: typeof memberInvitations;
 	messages: typeof messages;
+	migrations: typeof migrations;
 	privateData: typeof privateData;
-	users: typeof users;
+	profiles: typeof profiles;
 }>;
 declare const fullApiWithMounts: typeof fullApi;
 

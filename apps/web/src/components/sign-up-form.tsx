@@ -31,10 +31,11 @@ export default function SignUpForm({
 				},
 				{
 					onSuccess: () => {
+						// Redirect to profile settings to complete profile setup
 						navigate({
-							to: "/dashboard",
+							to: "/settings/profile",
 						});
-						toast.success("Sign up successful");
+						toast.success("Sign up successful! Please complete your profile.");
 					},
 					onError: (error) => {
 						toast.error(error.error.message || error.error.statusText);
@@ -50,6 +51,27 @@ export default function SignUpForm({
 			}),
 		},
 	});
+
+	const handleGoogleSignIn = async () => {
+		await authClient.signIn.social(
+			{
+				provider: "google",
+			},
+			{
+				onSuccess: () => {
+					navigate({
+						to: "/settings/profile",
+					});
+					toast.success("Sign up successful! Please complete your profile.");
+				},
+				onError: (error: {
+					error: { message?: string; statusText?: string };
+				}) => {
+					toast.error(error.error.message || error.error.statusText);
+				},
+			},
+		);
+	};
 
 	return (
 		<div className="mx-auto mt-10 w-full max-w-md p-6">
@@ -143,6 +165,41 @@ export default function SignUpForm({
 					)}
 				</form.Subscribe>
 			</form>
+
+			<div className="relative my-6">
+				<div className="absolute inset-0 flex items-center">
+					<span className="w-full border-t" />
+				</div>
+				<div className="relative flex justify-center text-xs uppercase">
+					<span className="bg-background px-2 text-muted-foreground">
+						Or continue with
+					</span>
+				</div>
+			</div>
+
+			<Button
+				type="button"
+				variant="outline"
+				className="w-full"
+				onClick={handleGoogleSignIn}
+			>
+				<svg
+					className="mr-2 h-4 w-4"
+					aria-hidden="true"
+					focusable="false"
+					data-prefix="fab"
+					data-icon="google"
+					role="img"
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 488 512"
+				>
+					<path
+						fill="currentColor"
+						d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 52.6 94.3 256s164.2 203.4 252.5 203.4c49.2 0 90.4-18.5 123.7-51.1 20.5-19.1 35.4-42.1 47.5-68.7H248v-85.8h240z"
+					/>
+				</svg>
+				Sign up with Google
+			</Button>
 
 			<div className="mt-4 text-center">
 				<Button

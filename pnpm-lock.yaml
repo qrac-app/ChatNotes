@@ -123,6 +123,15 @@ importers:
       '@convex-dev/react-query':
         specifier: ^0.0.0-alpha.8
         version: 0.0.0-alpha.11(@standard-schema/spec@1.0.0)(@tanstack/react-query@5.90.6(react@19.1.0))(convex@1.28.2(react@19.1.0))(react@19.1.0)(typescript@5.9.3)(zod@4.1.12)
+      '@radix-ui/react-alert-dialog':
+        specifier: ^1.1.15
+        version: 1.1.15(@types/react-dom@19.2.2(@types/react@19.1.17))(@types/react@19.1.17)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+      '@radix-ui/react-dialog':
+        specifier: ^1.1.15
+        version: 1.1.15(@types/react-dom@19.2.2(@types/react@19.1.17))(@types/react@19.1.17)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+      '@radix-ui/react-switch':
+        specifier: ^1.2.6
+        version: 1.2.6(@types/react-dom@19.2.2(@types/react@19.1.17))(@types/react@19.1.17)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       '@tailwindcss/vite':
         specifier: ^4.1.8
         version: 4.1.16(vite@7.1.12(@types/node@24.10.0)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.20.6)(yaml@2.8.1))
@@ -235,6 +244,9 @@ importers:
       convex:
         specifier: 'catalog:'
         version: 1.28.2(react@19.1.0)
+      tsx:
+        specifier: ^4.20.6
+        version: 4.20.6
       zod:
         specifier: 'catalog:'
         version: 4.1.12
