@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install tsx globally
+        run: pnpm add -g tsx
+
       - name: Deploy to Alchemy
         working-directory: apps/web
         env:
