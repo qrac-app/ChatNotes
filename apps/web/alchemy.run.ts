@@ -1,11 +1,16 @@
 import alchemy from "alchemy";
 import { TanStackStart } from "alchemy/cloudflare";
+import { CloudflareStateStore } from "alchemy/state";
 import { env } from "./config/env";
 
-console.log("Starting Alchemy...", env);
+console.log("Starting Alchemy...");
 
 const app = await alchemy("tanstack-convex-hackaton", {
 	password: env.ALCHEMY_PASSWORD,
+	stateStore:
+		env.ENVIRONMENT === "production"
+			? (scope) => new CloudflareStateStore(scope)
+			: undefined,
 });
 
 export const web = await TanStackStart("web", {

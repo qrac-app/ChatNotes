@@ -7,5 +7,4 @@ export const envSchema = z.object({
 	ENVIRONMENT: z.enum(["development", "production"]).default("development"),
 });
 
-console.log("process.env", process.env);
 export const env = envSchema.parse(process.env);
