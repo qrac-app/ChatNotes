@@ -1,12 +1,27 @@
 import z from "zod";
 
-export const envSchema = z.object({
-	VITE_CONVEX_URL: z.url(),
-	VITE_CONVEX_SITE_URL: z.url(),
-	ALCHEMY_PASSWORD: z.string(),
-	ENVIRONMENT: z.enum(["development", "production"]).default("development"),
-	CLOUDFLARE_API_TOKEN: z.string().optional(),
-	CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
-});
+export const envSchema = z
+	.object({
+		VITE_CONVEX_URL: z.url(),
+		VITE_CONVEX_SITE_URL: z.url(),
+		ALCHEMY_PASSWORD: z.string(),
+		ENVIRONMENT: z.enum(["development", "production"]).default("development"),
+		CLOUDFLARE_API_TOKEN: z.string().optional(),
+		CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+	})
+	.refine(
+		(data) => {
+			// In production mode, we need to have a CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+			if (data.ENVIRONMENT === "production") {
+				return data.CLOUDFLARE_API_TOKEN && data.CLOUDFLARE_ACCOUNT_ID;
+			}
+			return true;
+		},
+		{
+			path: ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"],
+			error:
+				"In production mode, we need to have a CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID",
+		},
+	);
 
 export const env = envSchema.parse(process.env);
