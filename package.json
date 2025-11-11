@@ -17,7 +17,9 @@
 		"dev:server": "turbo -F @tanstack-convex-hackaton/backend dev",
 		"dev:setup": "turbo -F @tanstack-convex-hackaton/backend dev:setup"
 	},
-	"dependencies": {},
+	"dependencies": {
+		"dotenv": "^17.2.2"
+	},
 	"devDependencies": {
 		"turbo": "^2.5.4",
 		"@biomejs/biome": "^2.2.0",
