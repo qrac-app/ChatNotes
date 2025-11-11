@@ -2,6 +2,7 @@ import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import type { Id } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import {
+	ArrowLeft,
 	CheckSquare,
 	MessageSquare,
 	MoreVertical,
@@ -15,12 +16,20 @@ import { EmojiPicker } from "@/components/emoji-picker";
 import { TodoListView } from "@/components/todo-list-view";
 import { Button } from "@/components/ui/button";
 import {
+	ContextMenu,
+	ContextMenuContent,
+	ContextMenuItem,
+	ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useSidebar } from "@/components/ui/sidebar";
 import { Textarea } from "@/components/ui/textarea";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, getInitials, getUserColor } from "@/lib/utils";
 
 /**
@@ -122,9 +131,12 @@ function CompletedByAvatar({
 
 interface ChannelChatProps {
 	channelId: Id<"groups">;
+	onBack?: () => void;
 }
 
-export function ChannelChat({ channelId }: ChannelChatProps) {
+export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
+	const isMobile = useIsMobile();
+	const { setOpenMobile } = useSidebar();
 	const [viewMode, setViewMode] = useState<"chat" | "todos">("chat");
 	const currentUserId = useQuery(api.auth.getCurrentUserId);
 	const group = useQuery(api.groups.getById, {
@@ -487,40 +499,79 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 			{/* Main Chat Area */}
 			<div className="flex flex-1 flex-col overflow-hidden">
 				{/* Channel Header */}
-				<div className="shrink-0 border-border border-b bg-card p-4">
+				<div className="shrink-0 border-border border-b bg-card p-3 md:p-4">
 					<div className="mx-auto max-w-4xl">
 						<div className="flex items-start justify-between gap-4">
-							<button
-								type="button"
-								onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-								className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
-							>
-								<h1 className="font-semibold text-card-foreground text-lg">
-									{group === undefined
-										? "Loading..."
-										: group === null
-											? "Channel not found"
-											: group.name}
-								</h1>
-								{group?.description && (
-									<p className="text-muted-foreground text-xs">
-										{group.description}
-									</p>
-								)}
-							</button>
+							{/* Mobile: Back button + Channel title */}
+							{isMobile && onBack && (
+								<>
+									<Button
+										variant="ghost"
+										size="icon"
+										onClick={() => {
+											if (onBack) {
+												onBack();
+											}
+											setOpenMobile(true);
+										}}
+										className="h-8 w-8 shrink-0 md:hidden"
+									>
+										<ArrowLeft className="h-4 w-4" />
+									</Button>
+									<button
+										type="button"
+										onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+										className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
+									>
+										<h1 className="font-semibold text-base text-card-foreground md:text-lg">
+											{group === undefined
+												? "Loading..."
+												: group === null
+													? "Channel not found"
+													: group.name}
+										</h1>
+										{group?.description && (
+											<p className="text-muted-foreground text-xs">
+												{group.description}
+											</p>
+										)}
+									</button>
+								</>
+							)}
+							{/* Desktop: Channel title only */}
+							{(!isMobile || !onBack) && (
+								<button
+									type="button"
+									onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+									className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
+								>
+									<h1 className="font-semibold text-base text-card-foreground md:text-lg">
+										{group === undefined
+											? "Loading..."
+											: group === null
+												? "Channel not found"
+												: group.name}
+									</h1>
+									{group?.description && (
+										<p className="text-muted-foreground text-xs">
+											{group.description}
+										</p>
+									)}
+								</button>
+							)}
 						</div>
 					</div>
 				</div>
 
 				{/* Second Header - Todo List Navigation */}
-				<div className="shrink-0 border-border border-b bg-card px-4 py-2">
+				<div className="shrink-0 border-border border-b bg-card px-3 py-2 md:px-4">
 					<div className="mx-auto max-w-4xl">
 						<button
 							type="button"
 							onClick={() => setViewMode("todos")}
-							className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-muted"
+							className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-muted active:bg-muted"
 						>
-							<CheckSquare className="h-4 w-4 text-primary" />
+							<CheckSquare className="h-4 w-4 shrink-0 text-primary" />
 							<span className="font-medium text-foreground text-sm">
 								{todoCount > 0
 									? `${todoCount} todo${todoCount !== 1 ? "s" : ""}`
@@ -542,7 +593,7 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 							backgroundImage: `url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpattern id='grid' width='100' height='100' patternUnits='userSpaceOnUse'%3E%3Cpath d='M 100 0 L 0 0 0 100' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23grid)' /%3E%3C/svg%3E")`,
 						}}
 					/>
-					<div className="relative z-10 mx-auto max-w-4xl p-4">
+					<div className="relative z-10 mx-auto max-w-4xl p-3 md:p-4">
 						{status === "LoadingFirstPage" ? (
 							<div className="flex min-h-full items-center justify-center py-8">
 								<p className="text-muted-foreground">Loading messages...</p>
@@ -597,17 +648,218 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 										completedByProfile?.username ||
 										null;
 
+									// Menu items component to avoid duplication
+									const menuItems = (
+										<>
+											<ContextMenuItem
+												onSelect={() =>
+													handleStartEdit(message._id, message.content)
+												}
+											>
+												<Pencil className="mr-2 h-4 w-4" />
+												Edit
+											</ContextMenuItem>
+											{message.type === "text" && (
+												<ContextMenuItem
+													onSelect={() => handleConvertToTodo(message._id)}
+												>
+													<CheckSquare className="mr-2 h-4 w-4" />
+													Convert to Todo
+												</ContextMenuItem>
+											)}
+											{message.type === "todo" && (
+												<ContextMenuItem
+													onSelect={() => handleConvertToText(message._id)}
+												>
+													<MessageSquare className="mr-2 h-4 w-4" />
+													Convert to Message
+												</ContextMenuItem>
+											)}
+											<ContextMenuItem
+												onSelect={() => handleOpenDeleteModal(message._id)}
+												variant="destructive"
+											>
+												<Trash2 className="mr-2 h-4 w-4" />
+												Delete
+											</ContextMenuItem>
+										</>
+									);
+
+									const messageBubble = (
+										<div
+											className={cn(
+												"relative min-w-0 rounded-lg px-3 py-2 shadow-md md:px-4 md:py-2.5",
+												isMobile
+													? isOwnMessage
+														? "max-w-[85%]"
+														: "max-w-[90%]"
+													: "max-w-[65%]",
+												isOwnMessage
+													? "[background-color:var(--message-own)] [color:var(--message-own-foreground)]"
+													: "[background-color:var(--message-other)] [color:var(--message-other-foreground)]",
+											)}
+										>
+											{!isOwnMessage && (
+												<AuthorAvatar
+													authorProfile={authorProfile}
+													displayName={displayName}
+													userColor={userColor}
+												/>
+											)}
+											{isEditing ? (
+												<div className="space-y-2">
+													<Textarea
+														ref={editTextareaRef}
+														value={editContent}
+														onChange={(e) => setEditContent(e.target.value)}
+														className={cn(
+															"max-h-[120px] min-h-[40px] resize-none text-sm",
+															isOwnMessage
+																? "border-white/20 bg-white/10 text-white placeholder:text-white/70"
+																: "",
+														)}
+														rows={1}
+														autoFocus
+														onKeyDown={(e) => {
+															if (e.key === "Enter" && !e.shiftKey) {
+																e.preventDefault();
+																if (editContent.trim()) {
+																	handleSaveEdit(message._id);
+																}
+															}
+														}}
+													/>
+													<div className="flex gap-2">
+														<Button
+															size="sm"
+															variant={isOwnMessage ? "secondary" : "default"}
+															onClick={() => handleSaveEdit(message._id)}
+														>
+															Save
+														</Button>
+														<Button
+															variant="outline"
+															size="sm"
+															onClick={handleCancelEdit}
+														>
+															Cancel
+														</Button>
+													</div>
+												</div>
+											) : (
+												<>
+													<div className="flex items-start gap-2">
+														{message.type === "todo" && (
+															<button
+																type="button"
+																onClick={() => handleToggleTodo(message._id)}
+																role="checkbox"
+																aria-checked={!!message.doneAt}
+																aria-label={
+																	message.doneAt
+																		? "Mark todo as pending"
+																		: "Mark todo as completed"
+																}
+																className={cn(
+																	"mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-2 transition-colors hover:opacity-80",
+																	message.doneAt
+																		? isOwnMessage
+																			? "border-white/50 bg-white/20"
+																			: "border-muted-foreground/50 bg-muted"
+																		: isOwnMessage
+																			? "border-white/50 hover:bg-white/10"
+																			: "border-muted-foreground/50 hover:bg-muted/50",
+																)}
+															>
+																{message.doneAt && (
+																	<CheckSquare
+																		className={cn(
+																			"h-3.5 w-3.5",
+																			isOwnMessage
+																				? "text-white"
+																				: "text-foreground",
+																		)}
+																	/>
+																)}
+															</button>
+														)}
+														<div
+															className={cn(
+																"min-w-0 flex-1 whitespace-pre-wrap break-words text-sm",
+																message.type === "todo" && message.doneAt
+																	? "line-through opacity-70"
+																	: "",
+															)}
+															style={{
+																wordBreak: "break-word",
+																overflowWrap: "anywhere",
+															}}
+														>
+															{message.content}
+														</div>
+													</div>
+													<div
+														className={cn(
+															"mt-1 flex flex-col gap-1 text-muted-foreground text-xs",
+														)}
+													>
+														<div className="flex items-center gap-1">
+															{message.editedAt && (
+																<span className="italic">(edited)</span>
+															)}
+															{message.type === "todo" && (
+																<span>
+																	{message.doneAt ? "Completed" : "Pending"}
+																</span>
+															)}
+														</div>
+														{/* Badge showing who completed the todo */}
+														{message.type === "todo" &&
+															message.doneAt &&
+															message.completedBy &&
+															completedByProfile && (
+																<div className="flex items-center gap-1">
+																	<span className="text-[10px]">
+																		Completed by:
+																	</span>
+																	<div
+																		className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]"
+																		style={{
+																			backgroundColor:
+																				getUserColor(completedByProfile._id) +
+																				"20",
+																			color: getUserColor(
+																				completedByProfile._id,
+																			),
+																		}}
+																	>
+																		<CompletedByAvatar
+																			completedByProfile={completedByProfile}
+																			completedByDisplayName={
+																				completedByDisplayName
+																			}
+																		/>
+																		{completedByDisplayName}
+																	</div>
+																</div>
+															)}
+													</div>
+												</>
+											)}
+										</div>
+									);
+
 									return (
 										<div
 											key={message._id}
 											className={cn(
-												"group flex w-full items-start",
+												"group flex w-full items-start gap-2",
 												isOwnMessage ? "justify-end" : "justify-start",
 											)}
 										>
-											{/* Floating action button for own messages */}
-											{isOwnMessage && !isEditing && (
-												<div className="mr-2 flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+											{/* Desktop: Floating action button on hover */}
+											{!isMobile && isOwnMessage && !isEditing && (
+												<div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
 													<DropdownMenu>
 														<DropdownMenuTrigger asChild>
 															<Button
@@ -618,7 +870,10 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 																<MoreVertical className="h-4 w-4" />
 															</Button>
 														</DropdownMenuTrigger>
-														<DropdownMenuContent align="end">
+														<DropdownMenuContent
+															align="end"
+															className="min-w-[180px]"
+														>
 															<DropdownMenuItem
 																onClick={() =>
 																	handleStartEdit(message._id, message.content)
@@ -660,162 +915,21 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 													</DropdownMenu>
 												</div>
 											)}
-											<div
-												className={cn(
-													"relative min-w-0 max-w-[65%] rounded-lg px-4 py-2.5 shadow-md",
-													isOwnMessage
-														? "[background-color:var(--message-own)] [color:var(--message-own-foreground)]"
-														: "[background-color:var(--message-other)] [color:var(--message-other-foreground)]",
-												)}
-											>
-												{!isOwnMessage && (
-													<AuthorAvatar
-														authorProfile={authorProfile}
-														displayName={displayName}
-														userColor={userColor}
-													/>
-												)}
-												{isEditing ? (
-													<div className="space-y-2">
-														<Textarea
-															ref={editTextareaRef}
-															value={editContent}
-															onChange={(e) => setEditContent(e.target.value)}
-															className={cn(
-																"max-h-[120px] min-h-[40px] resize-none text-sm",
-																isOwnMessage
-																	? "border-white/20 bg-white/10 text-white placeholder:text-white/70"
-																	: "",
-															)}
-															rows={1}
-															autoFocus
-															onKeyDown={(e) => {
-																if (e.key === "Enter" && !e.shiftKey) {
-																	e.preventDefault();
-																	if (editContent.trim()) {
-																		handleSaveEdit(message._id);
-																	}
-																}
-															}}
-														/>
-														<div className="flex gap-2">
-															<Button
-																size="sm"
-																variant={isOwnMessage ? "secondary" : "default"}
-																onClick={() => handleSaveEdit(message._id)}
-															>
-																Save
-															</Button>
-															<Button
-																variant="outline"
-																size="sm"
-																onClick={handleCancelEdit}
-															>
-																Cancel
-															</Button>
-														</div>
-													</div>
-												) : (
-													<>
-														<div className="flex items-start gap-2">
-															{message.type === "todo" && (
-																<button
-																	type="button"
-																	onClick={() => handleToggleTodo(message._id)}
-																	role="checkbox"
-																	aria-checked={!!message.doneAt}
-																	aria-label={
-																		message.doneAt
-																			? "Mark todo as pending"
-																			: "Mark todo as completed"
-																	}
-																	className={cn(
-																		"mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-2 transition-colors hover:opacity-80",
-																		message.doneAt
-																			? isOwnMessage
-																				? "border-white/50 bg-white/20"
-																				: "border-muted-foreground/50 bg-muted"
-																			: isOwnMessage
-																				? "border-white/50 hover:bg-white/10"
-																				: "border-muted-foreground/50 hover:bg-muted/50",
-																	)}
-																>
-																	{message.doneAt && (
-																		<CheckSquare
-																			className={cn(
-																				"h-3.5 w-3.5",
-																				isOwnMessage
-																					? "text-white"
-																					: "text-foreground",
-																			)}
-																		/>
-																	)}
-																</button>
-															)}
-															<div
-																className={cn(
-																	"min-w-0 flex-1 whitespace-pre-wrap break-words text-sm",
-																	message.type === "todo" && message.doneAt
-																		? "line-through opacity-70"
-																		: "",
-																)}
-																style={{
-																	wordBreak: "break-word",
-																	overflowWrap: "anywhere",
-																}}
-															>
-																{message.content}
-															</div>
-														</div>
-														<div
-															className={cn(
-																"mt-1 flex flex-col gap-1 text-muted-foreground text-xs",
-															)}
-														>
-															<div className="flex items-center gap-1">
-																{message.editedAt && (
-																	<span className="italic">(edited)</span>
-																)}
-																{message.type === "todo" && (
-																	<span>
-																		{message.doneAt ? "Completed" : "Pending"}
-																	</span>
-																)}
-															</div>
-															{/* Badge showing who completed the todo */}
-															{message.type === "todo" &&
-																message.doneAt &&
-																message.completedBy &&
-																completedByProfile && (
-																	<div className="flex items-center gap-1">
-																		<span className="text-[10px]">
-																			Completed by:
-																		</span>
-																		<div
-																			className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]"
-																			style={{
-																				backgroundColor:
-																					getUserColor(completedByProfile._id) +
-																					"20",
-																				color: getUserColor(
-																					completedByProfile._id,
-																				),
-																			}}
-																		>
-																			<CompletedByAvatar
-																				completedByProfile={completedByProfile}
-																				completedByDisplayName={
-																					completedByDisplayName
-																				}
-																			/>
-																			{completedByDisplayName}
-																		</div>
-																	</div>
-																)}
-														</div>
-													</>
-												)}
-											</div>
+
+											{/* Mobile: Context Menu on long-press (no visible dots) */}
+											{isMobile && isOwnMessage && !isEditing ? (
+												<ContextMenu>
+													<ContextMenuTrigger asChild>
+														{messageBubble}
+													</ContextMenuTrigger>
+													<ContextMenuContent className="min-w-[180px]">
+														{menuItems}
+													</ContextMenuContent>
+												</ContextMenu>
+											) : (
+												// Desktop or non-own messages: regular bubble
+												messageBubble
+											)}
 										</div>
 									);
 								})}
@@ -826,10 +940,10 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 				</div>
 
 				{/* Message Input */}
-				<div className="shrink-0 border-border border-t bg-card p-4">
+				<div className="shrink-0 border-border border-t bg-card p-3 md:p-4">
 					<div className="mx-auto max-w-4xl">
-						<form onSubmit={handleSendMessage} className="flex gap-3">
-							<div className="flex flex-1 items-end gap-2 rounded-xl border border-border bg-input px-4 py-2.5 shadow-sm transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+						<form onSubmit={handleSendMessage} className="flex gap-2 md:gap-3">
+							<div className="flex flex-1 items-end gap-2 rounded-xl border border-border bg-input px-3 py-2 shadow-sm transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20 md:px-4 md:py-2.5">
 								<EmojiPicker
 									onEmojiSelect={(emoji) => {
 										setMessageContent((prev) => prev + emoji);
@@ -855,9 +969,9 @@ export function ChannelChat({ channelId }: ChannelChatProps) {
 							<Button
 								type="submit"
 								disabled={!messageContent.trim()}
-								className="rounded-xl bg-primary px-6 font-semibold text-primary-foreground shadow-md transition-all hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+								className="rounded-xl bg-primary px-4 font-semibold text-primary-foreground shadow-md transition-all hover:bg-accent hover:text-accent-foreground active:bg-accent disabled:cursor-not-allowed disabled:opacity-50 md:px-6"
 							>
-								Send
+								{isMobile ? <span className="text-sm">Send</span> : "Send"}
 							</Button>
 						</form>
 					</div>

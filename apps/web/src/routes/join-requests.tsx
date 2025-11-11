@@ -32,8 +32,11 @@ function JoinRequestsPage() {
 							Authentication Required
 						</h2>
 						<p className="mb-4 text-muted-foreground">
-							Please sign in to manage join requests
+							Please sign in or sign up to manage join requests
 						</p>
+						<Link to="/">
+							<Button>Sign In / Sign Up</Button>
+						</Link>
 					</div>
 				</div>
 			</Unauthenticated>

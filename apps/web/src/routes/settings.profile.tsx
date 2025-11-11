@@ -33,8 +33,11 @@ function ProfileSettingsPage() {
 							Authentication Required
 						</h2>
 						<p className="mb-4 text-muted-foreground">
-							Please sign in to access profile settings
+							Please sign in or sign up to access profile settings
 						</p>
+						<Link to="/">
+							<Button>Sign In / Sign Up</Button>
+						</Link>
 					</div>
 				</div>
 			</Unauthenticated>
