@@ -9,7 +9,8 @@ jobs:
   deploy-frontend:
     name: Deploy Alchemy Frontend
     runs-on: ubuntu-latest
-    
+    environment: production
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

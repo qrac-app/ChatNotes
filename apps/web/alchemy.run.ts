@@ -2,7 +2,7 @@ import alchemy from "alchemy";
 import { TanStackStart } from "alchemy/cloudflare";
 import { env } from "./config/env";
 
-console.log("Starting Alchemy...");
+console.log("Starting Alchemy...", env);
 
 const app = await alchemy("tanstack-convex-hackaton", {
 	password: env.ALCHEMY_PASSWORD,
