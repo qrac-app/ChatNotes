@@ -13,11 +13,7 @@ import { ChannelChat } from "@/components/channel-chat";
 import { ChannelsSidebar } from "@/components/channels-sidebar";
 import SignInForm from "@/components/sign-in-form";
 import SignUpForm from "@/components/sign-up-form";
-import {
-	SidebarInset,
-	SidebarProvider,
-	useSidebar,
-} from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 export const Route = createFileRoute("/")({
 	component: HomeComponent,
@@ -30,12 +26,35 @@ function HomeComponent() {
 	const createGroup = useMutation(api.groups.create);
 	const currentProfile = useQuery(api.profiles.getCurrentProfile);
 
+	// Cleanup pointer-events when component unmounts (navigating away from "/")
+	useEffect(() => {
+		return () => {
+			// Reset body pointer-events when leaving the home page
+			document.body.style.pointerEvents = "";
+		};
+	}, []);
+
 	// Redirect to profile settings if user doesn't have a profile
 	useEffect(() => {
 		if (
 			currentProfile !== undefined &&
 			currentProfile !== null &&
 			"_isTemporary" in currentProfile
+		) {
+			navigate({
+				to: "/settings/profile",
+			});
+		}
+	}, [currentProfile, navigate]);
+
+	// Redirect to profile settings if account is suspended
+	useEffect(() => {
+		if (
+			currentProfile !== undefined &&
+			currentProfile !== null &&
+			!("_isTemporary" in currentProfile) &&
+			"suspendedAt" in currentProfile &&
+			currentProfile.suspendedAt !== undefined
 		) {
 			navigate({
 				to: "/settings/profile",
@@ -82,6 +101,21 @@ function HomeComponent() {
 		);
 	}
 
+	// If account is suspended, redirect will happen via useEffect
+	// Show loading during redirect
+	if (
+		currentProfile &&
+		!("_isTemporary" in currentProfile) &&
+		"suspendedAt" in currentProfile &&
+		currentProfile.suspendedAt !== undefined
+	) {
+		return (
+			<div className="flex h-full items-center justify-center">
+				<p className="text-muted-foreground">Redirecting...</p>
+			</div>
+		);
+	}
+
 	return (
 		<>
 			<Authenticated>
@@ -117,26 +151,6 @@ function MainContent({
 		description?: string;
 	}) => Promise<void>;
 }) {
-	const { isMobile, setOpenMobile } = useSidebar();
-
-	// ESC key listener to close channel
-	useEffect(() => {
-		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && selectedChannelId !== null) {
-				setSelectedChannelId(null);
-				// Open sidebar on mobile when closing channel
-				if (isMobile) {
-					setOpenMobile(true);
-				}
-			}
-		};
-
-		window.addEventListener("keydown", handleKeyDown);
-		return () => {
-			window.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [selectedChannelId, setSelectedChannelId, isMobile, setOpenMobile]);
-
 	return (
 		<>
 			<ChannelsSidebar

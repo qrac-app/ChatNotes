@@ -8,13 +8,22 @@ import {
 	useMutation,
 	useQuery,
 } from "convex/react";
-import { ArrowLeft, Check, Loader2, X } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowLeft,
+	Check,
+	Loader2,
+	LogOut,
+	X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ProfilePhotoUpload } from "@/components/profile-photo-upload";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth-client";
 
 export const Route = createFileRoute("/settings/profile")({
 	component: ProfileSettingsPage,
@@ -176,17 +185,49 @@ function ProfileSettings() {
 		name !== (currentUser?.name || "") ||
 		username !== (currentUser?.username || "");
 
+	// Check if account is suspended
+	const isSuspended = Boolean(
+		currentUser &&
+			!("_isTemporary" in currentUser) &&
+			currentUser.suspendedAt !== undefined,
+	);
+
+	// Check if in dev mode (Vite provides import.meta.env.DEV)
+	const isDevMode = Boolean(
+		typeof import.meta !== "undefined" &&
+			import.meta.env &&
+			(import.meta.env as { DEV?: boolean }).DEV,
+	);
+
+	const handleLogout = () => {
+		authClient.signOut({
+			fetchOptions: {
+				onSuccess: () => {
+					navigate({
+						to: "/",
+					});
+				},
+				onError: (error) => {
+					console.error("Logout error:", error);
+					toast.error("Failed to sign out");
+				},
+			},
+		});
+	};
+
 	return (
 		<div className="min-h-screen bg-background">
 			{/* Header */}
 			<div className="border-b bg-card">
 				<div className="mx-auto max-w-4xl px-6 py-4">
 					<div className="flex items-center gap-4">
-						<Link to="/">
-							<Button variant="ghost" size="icon">
-								<ArrowLeft className="h-5 w-5" />
-							</Button>
-						</Link>
+						{!isSuspended && (
+							<Link to="/">
+								<Button variant="ghost" size="icon">
+									<ArrowLeft className="h-5 w-5" />
+								</Button>
+							</Link>
+						)}
 						<div>
 							<h1 className="font-bold text-2xl">Profile Settings</h1>
 							<p className="text-muted-foreground text-sm">
@@ -199,7 +240,32 @@ function ProfileSettings() {
 
 			{/* Content */}
 			<div className="mx-auto max-w-4xl px-6 py-8">
-				{isNewUser && (
+				{/* Suspension Alert */}
+				{isSuspended && (
+					<Alert variant="destructive" className="mb-6">
+						<AlertCircle className="h-4 w-4" />
+						<AlertTitle>Account Suspended</AlertTitle>
+						<AlertDescription>
+							Your account has been suspended. You are not able to use this
+							software.
+						</AlertDescription>
+						{isDevMode && (
+							<div className="mt-4">
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={handleLogout}
+									className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+								>
+									<LogOut className="mr-2 h-4 w-4" />
+									Logout (Dev Mode)
+								</Button>
+							</div>
+						)}
+					</Alert>
+				)}
+
+				{isNewUser && !isSuspended && (
 					<div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
 						<h3 className="mb-2 font-semibold text-blue-900">
 							Complete Your Profile
@@ -212,21 +278,23 @@ function ProfileSettings() {
 				)}
 				<form onSubmit={handleSubmit} className="space-y-8">
 					{/* Profile Photo */}
-					<div className="space-y-2">
-						<Label className="font-semibold text-base">Profile Photo</Label>
-						<ProfilePhotoUpload
-							currentStorageId={
-								currentUser && "_isTemporary" in currentUser
-									? undefined
-									: imageStorageId
-							}
-							currentImageUrl={currentUser?.imageUrl ?? undefined}
-							onUploadComplete={(storageId) => {
-								// Update local state immediately for instant UI feedback
-								setImageStorageId(storageId);
-							}}
-						/>
-					</div>
+					{!isSuspended && (
+						<div className="space-y-2">
+							<Label className="font-semibold text-base">Profile Photo</Label>
+							<ProfilePhotoUpload
+								currentStorageId={
+									currentUser && "_isTemporary" in currentUser
+										? undefined
+										: imageStorageId
+								}
+								currentImageUrl={currentUser?.imageUrl ?? undefined}
+								onUploadComplete={(storageId) => {
+									// Update local state immediately for instant UI feedback
+									setImageStorageId(storageId);
+								}}
+							/>
+						</div>
+					)}
 
 					{/* Name */}
 					<div className="space-y-2">
@@ -238,6 +306,7 @@ function ProfileSettings() {
 							onChange={(e) => setName(e.target.value)}
 							placeholder="Your name"
 							className="max-w-md"
+							disabled={isSuspended ?? false}
 						/>
 						<p className="text-muted-foreground text-xs">
 							This is the name that will be displayed to other users
@@ -262,6 +331,7 @@ function ProfileSettings() {
 								placeholder="your-username"
 								required
 								className="pr-10"
+								disabled={isSuspended ?? false}
 							/>
 							{isCheckingUsername && (
 								<div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
@@ -293,52 +363,71 @@ function ProfileSettings() {
 							)}
 					</div>
 
+					{/* Email */}
+					<div className="space-y-2">
+						<Label htmlFor="email">Email</Label>
+						<Input
+							id="email"
+							type="email"
+							value={currentUser?.email || ""}
+							placeholder="your-email@example.com"
+							className="max-w-md"
+							disabled
+							readOnly
+						/>
+						<p className="text-muted-foreground text-xs">
+							Your email address cannot be changed
+						</p>
+					</div>
+
 					{/* Save Button */}
-					<div className="flex gap-3">
-						<Button
-							type="submit"
-							disabled={
-								!username.trim() ||
-								isSaving ||
-								usernameAvailable === false ||
-								(isNewUser && !suggestedUsername)
-							}
-						>
-							{isSaving ? (
-								<>
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									{isNewUser ? "Creating Profile..." : "Saving..."}
-								</>
-							) : isNewUser ? (
-								"Create Profile"
-							) : (
-								"Save Changes"
-							)}
-						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => {
-								navigate({ to: "/" });
-							}}
-							disabled={isSaving}
-						>
-							Go to Chats
-						</Button>
-						{hasChanges && (
+					{!isSuspended && (
+						<div className="flex gap-3">
+							<Button
+								type="submit"
+								disabled={
+									!username.trim() ||
+									isSaving ||
+									usernameAvailable === false ||
+									(isNewUser && !suggestedUsername)
+								}
+							>
+								{isSaving ? (
+									<>
+										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+										{isNewUser ? "Creating Profile..." : "Saving..."}
+									</>
+								) : isNewUser ? (
+									"Create Profile"
+								) : (
+									"Save Changes"
+								)}
+							</Button>
 							<Button
 								type="button"
 								variant="outline"
 								onClick={() => {
-									setName(currentUser?.name || "");
-									setUsername(currentUser?.username || "");
+									navigate({ to: "/" });
 								}}
 								disabled={isSaving}
 							>
-								Cancel
+								Go to Chats
 							</Button>
-						)}
-					</div>
+							{hasChanges && (
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => {
+										setName(currentUser?.name || "");
+										setUsername(currentUser?.username || "");
+									}}
+									disabled={isSaving}
+								>
+									Cancel
+								</Button>
+							)}
+						</div>
+					)}
 				</form>
 			</div>
 		</div>

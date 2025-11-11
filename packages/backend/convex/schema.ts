@@ -9,6 +9,8 @@ export default defineSchema({
 		username: v.string(), // Required: unique, auto-generated: "name-randomstring"
 		imageStorageId: v.optional(v.id("_storage")),
 		imageUrl: v.optional(v.string()), // fallback URL
+		suspendedAt: v.optional(v.number()), // Timestamp when account was suspended
+		suspensionReason: v.optional(v.string()), // Internal reason for suspension (not shown to user)
 		createdAt: v.number(),
 		updatedAt: v.number(),
 	})
