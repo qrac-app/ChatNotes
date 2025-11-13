@@ -32,8 +32,8 @@ jobs:
       - name: Install tsx globally
         run: pnpm add -g tsx
 
-      - name: Build the packages
-        run: pnpm build
+      - name: Build all packages
+        run: pnpm --filter=''./packages/*' build
 
       - name: Deploy Convex Backend
         working-directory: packages/backend
