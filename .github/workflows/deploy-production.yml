@@ -36,7 +36,7 @@ jobs:
         working-directory: packages/backend
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npx convex deploy --prod
+        run: npx convex deploy
 
       # - name: Deploy frontend to Alchemy
       #   working-directory: apps/web
