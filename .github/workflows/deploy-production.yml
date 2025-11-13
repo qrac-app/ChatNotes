@@ -33,7 +33,7 @@ jobs:
         run: pnpm add -g tsx
 
       - name: Build all packages
-        run: pnpm --filter=''./packages/*' build
+        run: pnpm --filter='./packages/*' build
 
       - name: Deploy Convex Backend
         working-directory: packages/backend
