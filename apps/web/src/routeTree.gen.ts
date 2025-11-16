@@ -12,9 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as JoinRequestsRouteImport } from './routes/join-requests'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
-import { Route as AuthSignupSuccessRouteImport } from './routes/auth/signup-success'
-import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
-import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const JoinRequestsRoute = JoinRequestsRouteImport.update({
@@ -32,21 +29,6 @@ const SettingsProfileRoute = SettingsProfileRouteImport.update({
   path: '/settings/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthSignupSuccessRoute = AuthSignupSuccessRouteImport.update({
-  id: '/auth/signup-success',
-  path: '/auth/signup-success',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthSignUpRoute = AuthSignUpRouteImport.update({
-  id: '/auth/sign-up',
-  path: '/auth/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthSignInRoute = AuthSignInRouteImport.update({
-  id: '/auth/sign-in',
-  path: '/auth/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -56,18 +38,12 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/join-requests': typeof JoinRequestsRoute
-  '/auth/sign-in': typeof AuthSignInRoute
-  '/auth/sign-up': typeof AuthSignUpRoute
-  '/auth/signup-success': typeof AuthSignupSuccessRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/join-requests': typeof JoinRequestsRoute
-  '/auth/sign-in': typeof AuthSignInRoute
-  '/auth/sign-up': typeof AuthSignUpRoute
-  '/auth/signup-success': typeof AuthSignupSuccessRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -75,48 +51,20 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/join-requests': typeof JoinRequestsRoute
-  '/auth/sign-in': typeof AuthSignInRoute
-  '/auth/sign-up': typeof AuthSignUpRoute
-  '/auth/signup-success': typeof AuthSignupSuccessRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/join-requests'
-    | '/auth/sign-in'
-    | '/auth/sign-up'
-    | '/auth/signup-success'
-    | '/settings/profile'
-    | '/api/auth/$'
+  fullPaths: '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/join-requests'
-    | '/auth/sign-in'
-    | '/auth/sign-up'
-    | '/auth/signup-success'
-    | '/settings/profile'
-    | '/api/auth/$'
-  id:
-    | '__root__'
-    | '/'
-    | '/join-requests'
-    | '/auth/sign-in'
-    | '/auth/sign-up'
-    | '/auth/signup-success'
-    | '/settings/profile'
-    | '/api/auth/$'
+  to: '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
+  id: '__root__' | '/' | '/join-requests' | '/settings/profile' | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   JoinRequestsRoute: typeof JoinRequestsRoute
-  AuthSignInRoute: typeof AuthSignInRoute
-  AuthSignUpRoute: typeof AuthSignUpRoute
-  AuthSignupSuccessRoute: typeof AuthSignupSuccessRoute
   SettingsProfileRoute: typeof SettingsProfileRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -144,27 +92,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth/signup-success': {
-      id: '/auth/signup-success'
-      path: '/auth/signup-success'
-      fullPath: '/auth/signup-success'
-      preLoaderRoute: typeof AuthSignupSuccessRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth/sign-up': {
-      id: '/auth/sign-up'
-      path: '/auth/sign-up'
-      fullPath: '/auth/sign-up'
-      preLoaderRoute: typeof AuthSignUpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth/sign-in': {
-      id: '/auth/sign-in'
-      path: '/auth/sign-in'
-      fullPath: '/auth/sign-in'
-      preLoaderRoute: typeof AuthSignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -178,9 +105,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   JoinRequestsRoute: JoinRequestsRoute,
-  AuthSignInRoute: AuthSignInRoute,
-  AuthSignUpRoute: AuthSignUpRoute,
-  AuthSignupSuccessRoute: AuthSignupSuccessRoute,
   SettingsProfileRoute: SettingsProfileRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

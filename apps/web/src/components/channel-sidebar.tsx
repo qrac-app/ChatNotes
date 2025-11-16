@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, getInitials, getUserColor } from "@/lib/utils";
 import { AddMemberModal } from "./add-member-modal";
 import { ConfirmationModal } from "./confirmation-modal";
@@ -92,7 +91,6 @@ export function ChannelSidebar({
 
 	const isAdmin = currentUserRole === "owner" || currentUserRole === "admin";
 	const isOwner = currentUserRole === "owner";
-	const isMobile = useIsMobile();
 
 	// Sync form with group data
 	const syncFormWithGroup = () => {
@@ -257,9 +255,7 @@ export function ChannelSidebar({
 			>
 				{/* Header */}
 				<div className="flex shrink-0 items-center justify-between border-b bg-card p-4">
-					<h2 className={cn("font-semibold text-lg", isMobile && "text-xl")}>
-						Channel Settings
-					</h2>
+					<h2 className="font-semibold text-lg">Channel Settings</h2>
 					<button
 						type="button"
 						onClick={onClose}
@@ -277,25 +273,13 @@ export function ChannelSidebar({
 							<div className="space-y-3">
 								<div className="flex items-center gap-2">
 									<Settings className="h-5 w-5 text-muted-foreground" />
-									<h3
-										className={cn(
-											"font-semibold text-base",
-											isMobile && "text-lg",
-										)}
-									>
-										Settings
-									</h3>
+									<h3 className="font-semibold text-base">Settings</h3>
 								</div>
 
 								{isEditingSettings ? (
 									<div className="space-y-4 rounded-lg border bg-card p-4">
 										<div className="space-y-2">
-											<Label
-												htmlFor="edit-name"
-												className={cn(isMobile && "text-base")}
-											>
-												Channel Name
-											</Label>
+											<Label htmlFor="edit-name">Channel Name</Label>
 											<Input
 												id="edit-name"
 												value={channelName}
@@ -305,21 +289,13 @@ export function ChannelSidebar({
 										</div>
 
 										<div className="space-y-2">
-											<Label
-												htmlFor="edit-description"
-												className={cn(isMobile && "text-base")}
-											>
-												Description
-											</Label>
+											<Label htmlFor="edit-description">Description</Label>
 											<Textarea
 												id="edit-description"
 												value={channelDescription}
 												onChange={(e) => setChannelDescription(e.target.value)}
 												placeholder="Channel description (optional)"
-												className={cn(
-													"min-h-[80px] resize-none",
-													isMobile && "text-base",
-												)}
+												className="min-h-[80px] resize-none"
 											/>
 										</div>
 
@@ -327,19 +303,11 @@ export function ChannelSidebar({
 											<div className="space-y-0.5">
 												<Label
 													htmlFor="privacy-toggle"
-													className={cn(
-														"cursor-pointer",
-														isMobile && "text-base",
-													)}
+													className="cursor-pointer"
 												>
 													Private Channel
 												</Label>
-												<p
-													className={cn(
-														"text-muted-foreground text-xs",
-														isMobile && "text-sm",
-													)}
-												>
+												<p className="text-muted-foreground text-xs">
 													{isPrivate
 														? "Members need approval to join"
 														: "Anyone with the code can join"}
@@ -357,7 +325,6 @@ export function ChannelSidebar({
 												size="sm"
 												onClick={handleSaveSettings}
 												disabled={!channelName.trim()}
-												className={cn(isMobile && "text-base")}
 											>
 												<Save className="mr-2 h-4 w-4" />
 												Save
@@ -366,7 +333,6 @@ export function ChannelSidebar({
 												size="sm"
 												variant="outline"
 												onClick={handleCancelEditSettings}
-												className={cn(isMobile && "text-base")}
 											>
 												Cancel
 											</Button>
@@ -377,21 +343,11 @@ export function ChannelSidebar({
 										<div className="rounded-lg border bg-card p-3">
 											<div className="mb-2 flex items-start justify-between">
 												<div className="flex-1">
-													<p
-														className={cn(
-															"font-medium text-sm",
-															isMobile && "text-base",
-														)}
-													>
+													<p className="font-medium text-sm">
 														{group?.name || "Loading..."}
 													</p>
 													{group?.description && (
-														<p
-															className={cn(
-																"mt-1 text-muted-foreground text-xs",
-																isMobile && "text-sm",
-															)}
-														>
+														<p className="mt-1 text-muted-foreground text-xs">
 															{group.description}
 														</p>
 													)}
@@ -404,12 +360,7 @@ export function ChannelSidebar({
 													<Edit className="h-4 w-4" />
 												</Button>
 											</div>
-											<div
-												className={cn(
-													"mt-2 flex items-center gap-2 text-muted-foreground text-xs",
-													isMobile && "text-sm",
-												)}
-											>
+											<div className="mt-2 flex items-center gap-2 text-muted-foreground text-xs">
 												{group?.isPrivate ? (
 													<>
 														<Shield className="h-3 w-3" />
@@ -426,21 +377,9 @@ export function ChannelSidebar({
 
 										{/* Join Code */}
 										<div className="rounded-lg border bg-card p-3">
-											<p
-												className={cn(
-													"mb-2 font-medium text-sm",
-													isMobile && "text-base",
-												)}
-											>
-												Join Code
-											</p>
+											<p className="mb-2 font-medium text-sm">Join Code</p>
 											<div className="flex items-center gap-2">
-												<code
-													className={cn(
-														"flex-1 rounded bg-muted px-3 py-2 font-mono font-semibold text-sm tracking-wider",
-														isMobile && "text-base",
-													)}
-												>
+												<code className="flex-1 rounded bg-muted px-3 py-2 font-mono font-semibold text-sm tracking-wider">
 													{group?.joinCode || "--------"}
 												</code>
 												<Button
@@ -454,7 +393,7 @@ export function ChannelSidebar({
 											<Button
 												size="sm"
 												variant="outline"
-												className={cn("mt-2 w-full", isMobile && "text-base")}
+												className="mt-2 w-full"
 												onClick={handleRegenerateJoinCode}
 											>
 												<RefreshCw className="mr-2 h-4 w-4" />
@@ -471,12 +410,7 @@ export function ChannelSidebar({
 							<div className="flex items-center justify-between">
 								<div className="flex items-center gap-2">
 									<UserPlus className="h-5 w-5 text-muted-foreground" />
-									<h3
-										className={cn(
-											"font-semibold text-base",
-											isMobile && "text-lg",
-										)}
-									>
+									<h3 className="font-semibold text-base">
 										Members {members && `(${members.length})`}
 									</h3>
 								</div>
@@ -485,7 +419,6 @@ export function ChannelSidebar({
 										size="sm"
 										variant="outline"
 										onClick={() => setIsAddMemberModalOpen(true)}
-										className={cn(isMobile && "text-base")}
 									>
 										<UserPlus className="mr-2 h-4 w-4" />
 										Add Member
@@ -495,30 +428,15 @@ export function ChannelSidebar({
 
 							<div className="space-y-2">
 								{members === undefined ? (
-									<p
-										className={cn(
-											"text-center text-muted-foreground text-sm",
-											isMobile && "text-base",
-										)}
-									>
+									<p className="text-center text-muted-foreground text-sm">
 										Loading members...
 									</p>
 								) : members === null ? (
-									<p
-										className={cn(
-											"text-center text-muted-foreground text-sm",
-											isMobile && "text-base",
-										)}
-									>
+									<p className="text-center text-muted-foreground text-sm">
 										Unable to load members
 									</p>
 								) : members.length === 0 ? (
-									<p
-										className={cn(
-											"text-center text-muted-foreground text-sm",
-											isMobile && "text-base",
-										)}
-									>
+									<p className="text-center text-muted-foreground text-sm">
 										No members yet
 									</p>
 								) : (
@@ -559,63 +477,33 @@ export function ChannelSidebar({
 													)}
 													<div>
 														<div className="flex items-center gap-2">
-															<p
-																className={cn(
-																	"font-medium text-sm",
-																	isMobile && "text-base",
-																)}
-															>
+															<p className="font-medium text-sm">
 																{displayName}
 																{isCurrentUser && (
-																	<span
-																		className={cn(
-																			"ml-1 text-muted-foreground text-xs",
-																			isMobile && "text-sm",
-																		)}
-																	>
+																	<span className="ml-1 text-muted-foreground text-xs">
 																		(you)
 																	</span>
 																)}
 															</p>
 														</div>
 														{username && (
-															<p
-																className={cn(
-																	"text-muted-foreground text-xs",
-																	isMobile && "text-sm",
-																)}
-															>
+															<p className="text-muted-foreground text-xs">
 																@{username}
 															</p>
 														)}
 														<div className="flex items-center gap-1.5">
 															{member.role === "owner" ? (
-																<div
-																	className={cn(
-																		"flex items-center gap-1 rounded-full bg-yellow-500/20 px-2 py-0.5 text-xs text-yellow-700 dark:text-yellow-400",
-																		isMobile && "text-sm",
-																	)}
-																>
+																<div className="flex items-center gap-1 rounded-full bg-yellow-500/20 px-2 py-0.5 text-xs text-yellow-700 dark:text-yellow-400">
 																	<Crown className="h-3 w-3" />
 																	<span className="font-medium">Owner</span>
 																</div>
 															) : member.role === "admin" ? (
-																<div
-																	className={cn(
-																		"flex items-center gap-1 rounded-full bg-blue-500/20 px-2 py-0.5 text-blue-700 text-xs dark:text-blue-400",
-																		isMobile && "text-sm",
-																	)}
-																>
+																<div className="flex items-center gap-1 rounded-full bg-blue-500/20 px-2 py-0.5 text-blue-700 text-xs dark:text-blue-400">
 																	<Shield className="h-3 w-3" />
 																	<span className="font-medium">Admin</span>
 																</div>
 															) : (
-																<div
-																	className={cn(
-																		"flex items-center gap-1 rounded-full bg-gray-500/20 px-2 py-0.5 text-gray-700 text-xs dark:text-gray-400",
-																		isMobile && "text-sm",
-																	)}
-																>
+																<div className="flex items-center gap-1 rounded-full bg-gray-500/20 px-2 py-0.5 text-gray-700 text-xs dark:text-gray-400">
 																	<User className="h-3 w-3" />
 																	<span className="font-medium">Member</span>
 																</div>
@@ -693,12 +581,7 @@ export function ChannelSidebar({
 								pendingInvitations &&
 								pendingInvitations.length > 0 && (
 									<div className="space-y-2">
-										<p
-											className={cn(
-												"font-medium text-muted-foreground text-sm",
-												isMobile && "text-base",
-											)}
-										>
+										<p className="font-medium text-muted-foreground text-sm">
 											Pending Invitations
 										</p>
 										{pendingInvitations.map((invitation) => (
@@ -707,30 +590,15 @@ export function ChannelSidebar({
 												className="flex items-center justify-between rounded-lg border bg-card p-3"
 											>
 												<div className="flex items-center gap-3">
-													<div
-														className={cn(
-															"flex h-9 w-9 items-center justify-center rounded-full bg-muted font-semibold text-sm",
-															isMobile && "text-base",
-														)}
-													>
+													<div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted font-semibold text-sm">
 														?
 													</div>
 													<div>
-														<p
-															className={cn(
-																"font-medium text-sm",
-																isMobile && "text-base",
-															)}
-														>
+														<p className="font-medium text-sm">
 															@{invitation.invitedUsername}
 														</p>
 														<div className="flex items-center gap-1.5">
-															<div
-																className={cn(
-																	"flex items-center gap-1 rounded-full bg-orange-500/20 px-2 py-0.5 text-orange-700 text-xs dark:text-orange-400",
-																	isMobile && "text-sm",
-																)}
-															>
+															<div className="flex items-center gap-1 rounded-full bg-orange-500/20 px-2 py-0.5 text-orange-700 text-xs dark:text-orange-400">
 																<UserPlus className="h-3 w-3" />
 																<span className="font-medium">Invited</span>
 															</div>
@@ -755,10 +623,7 @@ export function ChannelSidebar({
 							{!isAdmin && (
 								<Button
 									variant="outline"
-									className={cn(
-										"w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950 dark:hover:text-red-400",
-										isMobile && "text-base",
-									)}
+									className="w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950 dark:hover:text-red-400"
 									onClick={() => setIsLeaveModalOpen(true)}
 								>
 									<LogOut className="mr-2 h-4 w-4" />
@@ -768,7 +633,7 @@ export function ChannelSidebar({
 							{isOwner && (
 								<Button
 									variant="destructive"
-									className={cn("w-full", isMobile && "text-base")}
+									className="w-full"
 									onClick={() => setIsDeleteModalOpen(true)}
 								>
 									<Trash2 className="mr-2 h-4 w-4" />

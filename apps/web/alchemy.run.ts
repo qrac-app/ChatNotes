@@ -11,6 +11,8 @@ const app = await alchemy("tanstack-convex-hackaton", {
 		env.ENVIRONMENT === "production"
 			? (scope) =>
 					new CloudflareStateStore(scope, {
+						// apiToken: alchemy.secret(env.CLOUDFLARE_API_TOKEN),
+						// stateToken: alchemy.secret(env.CLOUDFLARE_API_TOKEN),
 						stateToken: alchemy.secret(env.CLOUDFLARE_API_TOKEN),
 						accountId: env.CLOUDFLARE_ACCOUNT_ID,
 					})
