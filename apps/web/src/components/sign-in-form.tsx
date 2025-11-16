@@ -69,12 +69,7 @@ export default function SignInForm({
 				provider: "google",
 			},
 			{
-				onSuccess: () => {
-					navigate({
-						to: "/",
-					});
-					toast.success("Sign in successful");
-				},
+				onSuccess: () => {},
 				onError: (error: {
 					error: { message?: string; statusText?: string };
 				}) => {
