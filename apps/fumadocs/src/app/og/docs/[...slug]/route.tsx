@@ -17,7 +17,7 @@ export async function GET(
 		<DefaultImage
 			title={page.data.title}
 			description={page.data.description}
-			site="Chat notes"
+			site="My App"
 		/>,
 		{
 			width: 1200,

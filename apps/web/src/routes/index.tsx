@@ -11,6 +11,8 @@ import {
 import { useEffect, useState } from "react";
 import { ChannelChat } from "@/components/channel-chat";
 import { ChannelsSidebar } from "@/components/channels-sidebar";
+import SignInForm from "@/components/sign-in-form";
+import SignUpForm from "@/components/sign-up-form";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 export const Route = createFileRoute("/")({
@@ -126,7 +128,7 @@ function HomeComponent() {
 				</SidebarProvider>
 			</Authenticated>
 			<Unauthenticated>
-				<UnauthenticatedRedirect />
+				<AuthPage />
 			</Unauthenticated>
 			<AuthLoading>
 				<div className="flex h-full items-center justify-center">
@@ -156,7 +158,7 @@ function MainContent({
 				onChannelSelect={setSelectedChannelId}
 				onCreateChannel={onCreateChannel}
 			/>
-			<SidebarInset className="flex h-dvh flex-col overflow-hidden">
+			<SidebarInset className="flex h-[calc(100vh)] flex-col overflow-hidden">
 				{/* Main Content Area */}
 				<div className="flex-1 overflow-hidden">
 					{selectedChannelId ? (
@@ -183,18 +185,16 @@ function MainContent({
 	);
 }
 
-function UnauthenticatedRedirect() {
-	const navigate = useNavigate();
-
-	useEffect(() => {
-		navigate({
-			to: "/auth/sign-in",
-		});
-	}, [navigate]);
+function AuthPage() {
+	const [showSignUp, setShowSignUp] = useState(false);
 
 	return (
-		<div className="flex h-full items-center justify-center">
-			<p className="text-muted-foreground">Redirecting to sign in...</p>
+		<div className="flex h-full items-center justify-center p-4">
+			{showSignUp ? (
+				<SignUpForm onSwitchToSignIn={() => setShowSignUp(false)} />
+			) : (
+				<SignInForm onSwitchToSignUp={() => setShowSignUp(true)} />
+			)}
 		</div>
 	);
 }

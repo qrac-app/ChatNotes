@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { cn } from "@/lib/utils";
 import { CreateChannelForm } from "./create-channel-form";
 import { Button } from "./ui/button";
 import {
@@ -26,7 +24,6 @@ export function CreateChannelDrawer({
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const isMobile = useIsMobile();
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -83,7 +80,6 @@ export function CreateChannelDrawer({
 						type="submit"
 						form="create-channel-form"
 						disabled={!name.trim() || isSubmitting}
-						className={cn(isMobile && "text-base")}
 					>
 						{isSubmitting ? "Creating..." : "Create Channel"}
 					</Button>
@@ -92,7 +88,6 @@ export function CreateChannelDrawer({
 						variant="outline"
 						onClick={handleClose}
 						disabled={isSubmitting}
-						className={cn(isMobile && "text-base")}
 					>
 						Cancel
 					</Button>
