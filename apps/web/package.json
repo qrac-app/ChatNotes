@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build",
+		"build": "vite build && cp instrument.server.mjs dist/server",
 		"serve": "vite preview",
 		"dev": "vite dev --port=3001",
 		"dev:alchemy": "alchemy dev",
@@ -20,6 +20,7 @@
 		"@radix-ui/react-slot": "^1.2.4",
 		"@radix-ui/react-switch": "^1.2.6",
 		"@radix-ui/react-tooltip": "^1.2.8",
+		"@sentry/tanstackstart-react": "^10.25.0",
 		"@tailwindcss/vite": "^4.1.8",
 		"@tanstack-convex-hackaton/backend": "workspace:*",
 		"@tanstack/react-form": "^1.23.5",

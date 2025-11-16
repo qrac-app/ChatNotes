@@ -1,4 +1,4 @@
-name: Deploy Frontend to Production
+name: Deploy Backend and Frontend to Production
 
 on:
   push:
