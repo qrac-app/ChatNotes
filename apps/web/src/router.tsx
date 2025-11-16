@@ -112,8 +112,7 @@ export function getRouter() {
 	// Only initialize Sentry in production and on client side
 	if (!router.isServer && isProduction) {
 		Sentry.init({
-			dsn: "https://5c9d92728f76591f8f174e45e8d5a92c@o4509397991161856.ingest.de.sentry.io/4510365257826384",
-
+			dsn: import.meta.env.VITE_SENTRY_DSN,
 			// Adds request headers and IP for users, for more info visit:
 			// https://docs.sentry.io/platforms/javascript/guides/tanstackstart-react/configuration/options/#sendDefaultPii
 			sendDefaultPii: true,

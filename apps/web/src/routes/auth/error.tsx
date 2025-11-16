@@ -51,7 +51,6 @@ function AuthErrorPage() {
 	const navigate = useNavigate();
 	const { error } = Route.useSearch();
 
-	console.log("error", error);
 	const errorInfo =
 		ERROR_MESSAGES[error as string] || ERROR_MESSAGES.unknown_error;
 
