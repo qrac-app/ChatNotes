@@ -13,4 +13,8 @@ export default defineConfig({
 		tanstackStart(),
 		viteReact(),
 	],
+	server: {
+		// Just for local development to connect me with ngrok from the phone
+		allowedHosts: [".ngrok-free.app"],
+	},
 });

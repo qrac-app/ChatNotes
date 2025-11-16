@@ -68,6 +68,7 @@ function AuthorAvatar({
 	userColor: string;
 }) {
 	const finalImageUrl = useProfileImageUrl(authorProfile);
+	const isMobile = useIsMobile();
 
 	return (
 		<div className="mb-1 flex items-center gap-2" style={{ color: userColor }}>
@@ -85,7 +86,9 @@ function AuthorAvatar({
 					{getInitials(authorProfile?.name || null)}
 				</div>
 			)}
-			<span className="font-medium text-xs">{displayName}</span>
+			<span className={cn("font-medium text-xs", isMobile && "text-sm")}>
+				{displayName}
+			</span>
 		</div>
 	);
 }
@@ -108,6 +111,7 @@ function CompletedByAvatar({
 }) {
 	const finalImageUrl = useProfileImageUrl(completedByProfile);
 	const userColor = getUserColor(completedByProfile?._id || "");
+	const isMobile = useIsMobile();
 
 	if (!completedByProfile) return null;
 
@@ -119,7 +123,10 @@ function CompletedByAvatar({
 		/>
 	) : (
 		<div
-			className="flex h-3 w-3 items-center justify-center rounded-full font-semibold text-[8px] text-white"
+			className={cn(
+				"flex h-3 w-3 items-center justify-center rounded-full font-semibold text-[8px] text-white",
+				isMobile && "text-[10px]",
+			)}
 			style={{
 				backgroundColor: userColor,
 			}}
@@ -184,6 +191,9 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const editTextareaRef = useRef<HTMLTextAreaElement>(null);
 	const previousScrollHeightRef = useRef<number>(0);
+	const channelHeaderRef = useRef<HTMLDivElement>(null);
+	const todoHeaderRef = useRef<HTMLDivElement>(null);
+	const inputAreaRef = useRef<HTMLDivElement>(null);
 
 	// Track newest message timestamp for auto-scroll detection
 	useEffect(() => {
@@ -351,19 +361,63 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 		e.preventDefault();
 		if (!messageContent.trim()) return;
 
+		// Keep focus on textarea to prevent keyboard from closing
+		const textarea = textareaRef.current;
+		if (textarea) {
+			// Prevent blur during submission
+			textarea.focus();
+		}
+
+		const contentToSend = messageContent.trim();
+
 		try {
-			await createMessage({
-				groupId: channelId,
-				content: messageContent.trim(),
-				type: "text",
-			});
+			// Clear content immediately but keep focus
 			setMessageContent("");
 			// Reset textarea height
-			if (textareaRef.current) {
-				textareaRef.current.style.height = "auto";
+			if (textarea) {
+				textarea.style.height = "auto";
+				// Ensure focus is maintained
+				textarea.focus();
+			}
+
+			// Send message (non-blocking for UI)
+			createMessage({
+				groupId: channelId,
+				content: contentToSend,
+				type: "text",
+			}).catch((error) => {
+				// Restore textarea height and focus on error
+				console.error("Failed to send message:", error);
+				if (textarea) {
+					textarea.style.height = "auto";
+					requestAnimationFrame(() => textarea.focus());
+				}
+			});
+
+			// Immediately refocus to prevent any keyboard dismissal
+			// Use multiple strategies to ensure keyboard stays open
+			if (textarea) {
+				// Immediate refocus
+				textarea.focus();
+
+				// Also use requestAnimationFrame as backup
+				requestAnimationFrame(() => {
+					textarea.focus();
+					// One more after a tiny delay to catch any late blur events
+					setTimeout(() => {
+						textarea.focus();
+					}, 10);
+				});
 			}
 		} catch (error) {
+			// Restore textarea height and focus on error
 			console.error("Failed to send message:", error);
+			setMessageContent(contentToSend);
+			// Restore focus even on error
+			if (textarea) {
+				textarea.style.height = "auto";
+				textarea.focus();
+			}
 		}
 	};
 
@@ -499,7 +553,13 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 			{/* Main Chat Area */}
 			<div className="flex flex-1 flex-col overflow-hidden">
 				{/* Channel Header */}
-				<div className="shrink-0 border-border border-b bg-card p-3 md:p-4">
+				<div
+					ref={channelHeaderRef}
+					className={cn(
+						"shrink-0 border-border border-b bg-card/95 p-3 backdrop-blur-sm md:p-4",
+						isMobile && "sticky top-0 z-10",
+					)}
+				>
 					<div className="mx-auto max-w-4xl">
 						<div className="flex items-start justify-between gap-4">
 							{/* Mobile: Back button + Channel title */}
@@ -516,25 +576,35 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 										}}
 										className="h-8 w-8 shrink-0 md:hidden"
 									>
-										<ArrowLeft className="h-4 w-4" />
+										<ArrowLeft
+											className={cn(isMobile ? "h-5 w-5" : "h-4 w-4")}
+										/>
 									</Button>
 									<button
 										type="button"
 										onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-										className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
+										className="flex flex-1 cursor-pointer items-center gap-2 text-left transition-opacity hover:opacity-70"
 									>
-										<h1 className="font-semibold text-base text-card-foreground md:text-lg">
-											{group === undefined
-												? "Loading..."
-												: group === null
-													? "Channel not found"
-													: group.name}
-										</h1>
-										{group?.description && (
-											<p className="text-muted-foreground text-xs">
-												{group.description}
-											</p>
-										)}
+										<div className="min-w-0 flex-1">
+											<h1 className="font-semibold text-card-foreground text-lg md:text-lg">
+												{group === undefined
+													? "Loading..."
+													: group === null
+														? "Channel not found"
+														: group.name}
+											</h1>
+											{group?.description && (
+												<p className="line-clamp-2 text-muted-foreground text-sm md:text-xs">
+													{group.description}
+												</p>
+											)}
+										</div>
+										<MoreVertical
+											className={cn(
+												"shrink-0 text-muted-foreground",
+												isMobile ? "h-6 w-6" : "h-5 w-5",
+											)}
+										/>
 									</button>
 								</>
 							)}
@@ -543,20 +613,28 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 								<button
 									type="button"
 									onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-									className="flex-1 cursor-pointer text-left transition-opacity hover:opacity-70"
+									className="flex flex-1 cursor-pointer items-center gap-2 text-left transition-opacity hover:opacity-70"
 								>
-									<h1 className="font-semibold text-base text-card-foreground md:text-lg">
-										{group === undefined
-											? "Loading..."
-											: group === null
-												? "Channel not found"
-												: group.name}
-									</h1>
-									{group?.description && (
-										<p className="text-muted-foreground text-xs">
-											{group.description}
-										</p>
-									)}
+									<div className="min-w-0 flex-1">
+										<h1 className="font-semibold text-base text-card-foreground md:text-lg">
+											{group === undefined
+												? "Loading..."
+												: group === null
+													? "Channel not found"
+													: group.name}
+										</h1>
+										{group?.description && (
+											<p className="line-clamp-2 text-muted-foreground text-xs">
+												{group.description}
+											</p>
+										)}
+									</div>
+									<MoreVertical
+										className={cn(
+											"shrink-0 text-muted-foreground",
+											isMobile ? "h-6 w-6" : "h-5 w-5",
+										)}
+									/>
 								</button>
 							)}
 						</div>
@@ -564,15 +642,31 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 				</div>
 
 				{/* Second Header - Todo List Navigation */}
-				<div className="shrink-0 border-border border-b bg-card px-3 py-2 md:px-4">
+				<div
+					ref={todoHeaderRef}
+					className={cn(
+						"shrink-0 border-border border-b bg-card/95 px-3 py-2 backdrop-blur-sm md:px-4",
+						isMobile && "sticky top-0 z-9",
+					)}
+				>
 					<div className="mx-auto max-w-4xl">
 						<button
 							type="button"
 							onClick={() => setViewMode("todos")}
 							className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-muted active:bg-muted"
 						>
-							<CheckSquare className="h-4 w-4 shrink-0 text-primary" />
-							<span className="font-medium text-foreground text-sm">
+							<CheckSquare
+								className={cn(
+									"shrink-0 text-primary",
+									isMobile ? "h-5 w-5" : "h-4 w-4",
+								)}
+							/>
+							<span
+								className={cn(
+									"font-medium text-foreground text-sm",
+									isMobile && "text-base",
+								)}
+							>
 								{todoCount > 0
 									? `${todoCount} todo${todoCount !== 1 ? "s" : ""}`
 									: "Todos"}
@@ -584,7 +678,7 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 				{/* Messages Window - Internal Scroll */}
 				<div
 					ref={messagesContainerRef}
-					className="chat-scrollbar relative flex-1 overflow-y-auto bg-muted"
+					className="chat-scrollbar relative flex-1 overflow-y-auto overflow-x-hidden bg-muted"
 				>
 					{/* Background Pattern */}
 					<div
@@ -596,11 +690,23 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 					<div className="relative z-10 mx-auto max-w-4xl p-3 md:p-4">
 						{status === "LoadingFirstPage" ? (
 							<div className="flex min-h-full items-center justify-center py-8">
-								<p className="text-muted-foreground">Loading messages...</p>
+								<p
+									className={cn(
+										"text-muted-foreground",
+										isMobile && "text-base",
+									)}
+								>
+									Loading messages...
+								</p>
 							</div>
 						) : displayMessages.length === 0 ? (
 							<div className="flex min-h-full items-center justify-center py-8">
-								<p className="text-muted-foreground">
+								<p
+									className={cn(
+										"text-muted-foreground",
+										isMobile && "text-base",
+									)}
+								>
 									No messages yet. Start the conversation!
 								</p>
 							</div>
@@ -609,7 +715,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 								{/* Loading indicator at top when loading more */}
 								{status === "LoadingMore" && (
 									<div className="sticky top-0 z-10 flex items-center justify-center bg-muted/80 py-2 backdrop-blur-sm">
-										<p className="text-muted-foreground text-sm">
+										<p
+											className={cn(
+												"text-muted-foreground text-sm",
+												isMobile && "text-base",
+											)}
+										>
 											Loading older messages...
 										</p>
 									</div>
@@ -620,7 +731,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 									<div className="flex items-center justify-center py-4">
 										<div className="flex items-center gap-2 rounded-full bg-muted/50 px-4 py-2">
 											<div className="h-1 w-1 rounded-full bg-muted-foreground/50" />
-											<p className="font-medium text-muted-foreground text-xs">
+											<p
+												className={cn(
+													"font-medium text-muted-foreground text-xs",
+													isMobile && "text-sm",
+												)}
+											>
 												You've reached the beginning of the conversation
 											</p>
 											<div className="h-1 w-1 rounded-full bg-muted-foreground/50" />
@@ -656,14 +772,24 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 													handleStartEdit(message._id, message.content)
 												}
 											>
-												<Pencil className="mr-2 h-4 w-4" />
+												<Pencil
+													className={cn(
+														"mr-2",
+														isMobile ? "h-5 w-5" : "h-4 w-4",
+													)}
+												/>
 												Edit
 											</ContextMenuItem>
 											{message.type === "text" && (
 												<ContextMenuItem
 													onSelect={() => handleConvertToTodo(message._id)}
 												>
-													<CheckSquare className="mr-2 h-4 w-4" />
+													<CheckSquare
+														className={cn(
+															"mr-2",
+															isMobile ? "h-5 w-5" : "h-4 w-4",
+														)}
+													/>
 													Convert to Todo
 												</ContextMenuItem>
 											)}
@@ -671,7 +797,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 												<ContextMenuItem
 													onSelect={() => handleConvertToText(message._id)}
 												>
-													<MessageSquare className="mr-2 h-4 w-4" />
+													<MessageSquare
+														className={cn(
+															"mr-2",
+															isMobile ? "h-5 w-5" : "h-4 w-4",
+														)}
+													/>
 													Convert to Message
 												</ContextMenuItem>
 											)}
@@ -679,7 +810,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 												onSelect={() => handleOpenDeleteModal(message._id)}
 												variant="destructive"
 											>
-												<Trash2 className="mr-2 h-4 w-4" />
+												<Trash2
+													className={cn(
+														"mr-2",
+														isMobile ? "h-5 w-5" : "h-4 w-4",
+													)}
+												/>
 												Delete
 											</ContextMenuItem>
 										</>
@@ -695,8 +831,8 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 														: "max-w-[90%]"
 													: "max-w-[65%]",
 												isOwnMessage
-													? "[background-color:var(--message-own)] [color:var(--message-own-foreground)]"
-													: "[background-color:var(--message-other)] [color:var(--message-other-foreground)]",
+													? "bg-message-own text-message-own-foreground"
+													: "bg-message-other text-message-other-foreground",
 											)}
 										>
 											{!isOwnMessage && (
@@ -714,6 +850,7 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 														onChange={(e) => setEditContent(e.target.value)}
 														className={cn(
 															"max-h-[120px] min-h-[40px] resize-none text-sm",
+															isMobile && "text-base",
 															isOwnMessage
 																? "border-white/20 bg-white/10 text-white placeholder:text-white/70"
 																: "",
@@ -774,7 +911,7 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																{message.doneAt && (
 																	<CheckSquare
 																		className={cn(
-																			"h-3.5 w-3.5",
+																			isMobile ? "h-4 w-4" : "h-3.5 w-3.5",
 																			isOwnMessage
 																				? "text-white"
 																				: "text-foreground",
@@ -785,7 +922,8 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 														)}
 														<div
 															className={cn(
-																"min-w-0 flex-1 whitespace-pre-wrap break-words text-sm",
+																"wrap-break-word min-w-0 flex-1 whitespace-pre-wrap text-sm",
+																isMobile && "text-base",
 																message.type === "todo" && message.doneAt
 																	? "line-through opacity-70"
 																	: "",
@@ -801,6 +939,7 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 													<div
 														className={cn(
 															"mt-1 flex flex-col gap-1 text-muted-foreground text-xs",
+															isMobile && "text-sm",
 														)}
 													>
 														<div className="flex items-center gap-1">
@@ -819,11 +958,19 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 															message.completedBy &&
 															completedByProfile && (
 																<div className="flex items-center gap-1">
-																	<span className="text-[10px]">
+																	<span
+																		className={cn(
+																			"text-[10px]",
+																			isMobile && "text-xs",
+																		)}
+																	>
 																		Completed by:
 																	</span>
 																	<div
-																		className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]"
+																		className={cn(
+																			"flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[10px]",
+																			isMobile && "text-xs",
+																		)}
 																		style={{
 																			backgroundColor:
 																				getUserColor(completedByProfile._id) +
@@ -867,7 +1014,11 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																size="icon"
 																className="h-8 w-8 rounded-full border bg-background/90 shadow-md backdrop-blur-sm hover:bg-accent"
 															>
-																<MoreVertical className="h-4 w-4" />
+																<MoreVertical
+																	className={cn(
+																		isMobile ? "h-5 w-5" : "h-4 w-4",
+																	)}
+																/>
 															</Button>
 														</DropdownMenuTrigger>
 														<DropdownMenuContent
@@ -879,7 +1030,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																	handleStartEdit(message._id, message.content)
 																}
 															>
-																<Pencil className="mr-2 h-4 w-4" />
+																<Pencil
+																	className={cn(
+																		"mr-2",
+																		isMobile ? "h-5 w-5" : "h-4 w-4",
+																	)}
+																/>
 																Edit
 															</DropdownMenuItem>
 															{message.type === "text" && (
@@ -888,7 +1044,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																		handleConvertToTodo(message._id)
 																	}
 																>
-																	<CheckSquare className="mr-2 h-4 w-4" />
+																	<CheckSquare
+																		className={cn(
+																			"mr-2",
+																			isMobile ? "h-5 w-5" : "h-4 w-4",
+																		)}
+																	/>
 																	Convert to Todo
 																</DropdownMenuItem>
 															)}
@@ -898,7 +1059,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																		handleConvertToText(message._id)
 																	}
 																>
-																	<MessageSquare className="mr-2 h-4 w-4" />
+																	<MessageSquare
+																		className={cn(
+																			"mr-2",
+																			isMobile ? "h-5 w-5" : "h-4 w-4",
+																		)}
+																	/>
 																	Convert to Message
 																</DropdownMenuItem>
 															)}
@@ -908,7 +1074,12 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 																}
 																className="text-red-600 focus:text-red-600"
 															>
-																<Trash2 className="mr-2 h-4 w-4" />
+																<Trash2
+																	className={cn(
+																		"mr-2",
+																		isMobile ? "h-5 w-5" : "h-4 w-4",
+																	)}
+																/>
 																Delete
 															</DropdownMenuItem>
 														</DropdownMenuContent>
@@ -940,7 +1111,10 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 				</div>
 
 				{/* Message Input */}
-				<div className="shrink-0 border-border border-t bg-card p-3 md:p-4">
+				<div
+					ref={inputAreaRef}
+					className="shrink-0 border-border border-t bg-card p-3 md:p-4"
+				>
 					<div className="mx-auto max-w-4xl">
 						<form onSubmit={handleSendMessage} className="flex gap-2 md:gap-3">
 							<div className="flex flex-1 items-end gap-2 rounded-xl border border-border bg-input px-3 py-2 shadow-sm transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20 md:px-4 md:py-2.5">
@@ -953,13 +1127,23 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 									ref={textareaRef}
 									value={messageContent}
 									onChange={(e) => setMessageContent(e.target.value)}
+									onBlur={() => {
+										// Prevent blur if we just sent a message
+										// This helps keep keyboard open
+										// Note: We can't prevent blur here, but we'll refocus immediately in handleSendMessage
+									}}
 									placeholder="Type a message..."
-									className="max-h-[120px] min-h-[40px] resize-none border-0 bg-input text-foreground text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0"
+									className={cn(
+										"max-h-[120px] min-h-[40px] resize-none border-0 bg-input text-foreground text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0",
+										isMobile && "text-base",
+									)}
 									rows={1}
 									onKeyDown={(e) => {
 										if (e.key === "Enter" && !e.shiftKey) {
 											e.preventDefault();
 											if (messageContent.trim()) {
+												// Prevent default blur behavior
+												e.currentTarget.focus();
 												handleSendMessage(e);
 											}
 										}
@@ -969,9 +1153,23 @@ export function ChannelChat({ channelId, onBack }: ChannelChatProps) {
 							<Button
 								type="submit"
 								disabled={!messageContent.trim()}
+								onMouseDown={(e) => {
+									// Prevent button from taking focus away from textarea
+									// This keeps keyboard open when clicking send button
+									e.preventDefault();
+									// Trigger form submission manually
+									const form = e.currentTarget.closest("form");
+									if (form && messageContent.trim()) {
+										const submitEvent = new Event("submit", {
+											bubbles: true,
+											cancelable: true,
+										});
+										form.dispatchEvent(submitEvent);
+									}
+								}}
 								className="rounded-xl bg-primary px-4 font-semibold text-primary-foreground shadow-md transition-all hover:bg-accent hover:text-accent-foreground active:bg-accent disabled:cursor-not-allowed disabled:opacity-50 md:px-6"
 							>
-								{isMobile ? <span className="text-sm">Send</span> : "Send"}
+								{isMobile ? <span className="text-base">Send</span> : "Send"}
 							</Button>
 						</form>
 					</div>

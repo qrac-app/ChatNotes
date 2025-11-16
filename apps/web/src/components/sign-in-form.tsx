@@ -1,8 +1,11 @@
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
 import { authClient } from "@/lib/auth-client";
+import { GoogleIcon } from "./google-icon";
+import { SignInVerificationModal } from "./sign-in-verification-modal";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -15,6 +18,8 @@ export default function SignInForm({
 	const navigate = useNavigate({
 		from: "/",
 	});
+	const [showVerificationModal, setShowVerificationModal] = useState(false);
+	const [unverifiedEmail, setUnverifiedEmail] = useState<string>("");
 
 	const form = useForm({
 		defaultValues: {
@@ -35,7 +40,17 @@ export default function SignInForm({
 						toast.success("Sign in successful");
 					},
 					onError: (error) => {
-						toast.error(error.error.message || error.error.statusText);
+						// Check if error is due to unverified email (403 status)
+						if (
+							error.error?.status === 403 ||
+							error.error?.statusCode === 403
+						) {
+							setUnverifiedEmail(value.email);
+							setShowVerificationModal(true);
+							toast.error("Please verify your email before signing in.");
+						} else {
+							toast.error(error.error.message || error.error.statusText);
+						}
 					},
 				},
 			);
@@ -157,21 +172,7 @@ export default function SignInForm({
 				className="w-full"
 				onClick={handleGoogleSignIn}
 			>
-				<svg
-					className="mr-2 h-4 w-4"
-					aria-hidden="true"
-					focusable="false"
-					data-prefix="fab"
-					data-icon="google"
-					role="img"
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 488 512"
-				>
-					<path
-						fill="currentColor"
-						d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 52.6 94.3 256s164.2 203.4 252.5 203.4c49.2 0 90.4-18.5 123.7-51.1 20.5-19.1 35.4-42.1 47.5-68.7H248v-85.8h240z"
-					/>
-				</svg>
+				<GoogleIcon className="h-5 w-5" />
 				Sign in with Google
 			</Button>
 
@@ -184,6 +185,12 @@ export default function SignInForm({
 					Need an account? Sign Up
 				</Button>
 			</div>
+
+			<SignInVerificationModal
+				isOpen={showVerificationModal}
+				onClose={() => setShowVerificationModal(false)}
+				email={unverifiedEmail}
+			/>
 		</div>
 	);
 }

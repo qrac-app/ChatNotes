@@ -2,6 +2,8 @@ import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { JoinChannelForm } from "./join-channel-form";
 import { Button } from "./ui/button";
 import {
@@ -26,6 +28,7 @@ export function JoinChannelDrawer({
 }: JoinChannelDrawerProps) {
 	const [joinCode, setJoinCode] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const isMobile = useIsMobile();
 	const requestToJoin = useMutation(api.joinRequests.requestToJoin);
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -99,6 +102,7 @@ export function JoinChannelDrawer({
 						type="submit"
 						form="join-channel-form"
 						disabled={joinCode.trim().length !== 8 || isSubmitting}
+						className={cn(isMobile && "text-base")}
 					>
 						{isSubmitting ? "Sending..." : "Request to Join"}
 					</Button>
@@ -107,6 +111,7 @@ export function JoinChannelDrawer({
 						variant="outline"
 						onClick={onClose}
 						disabled={isSubmitting}
+						className={cn(isMobile && "text-base")}
 					>
 						Cancel
 					</Button>
