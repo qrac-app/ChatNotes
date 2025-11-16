@@ -1,6 +1,9 @@
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
+import { EmailClient } from "@tanstack-convex-hackaton/email/client";
+import { EMAIL_TEMPLATE_VALUES } from "@tanstack-convex-hackaton/email/templates";
 import { betterAuth } from "better-auth";
+import { lastLoginMethod } from "better-auth/plugins";
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
@@ -26,7 +29,28 @@ function createAuth(
 		database: authComponent.adapter(ctx),
 		emailAndPassword: {
 			enabled: true,
-			requireEmailVerification: false,
+			requireEmailVerification: true,
+		},
+		emailVerification: {
+			sendVerificationEmail: async ({ user, url }) => {
+				try {
+					const resendApiKey = process.env.RESEND_API_KEY ?? "";
+					const defaultFrom = "ChatNotes <noreply@updates.niway.dev>";
+
+					const emailClient = new EmailClient(resendApiKey, defaultFrom);
+
+					await emailClient.sendEmail(
+						EMAIL_TEMPLATE_VALUES.VERIFY_EMAIL,
+						[user.email],
+						"ChatNotes: Verify your email address",
+						{ url },
+					);
+				} catch (error) {
+					console.error("Error sending verification email", error);
+				}
+			},
+			sendOnSignIn: true,
+			autoSignInAfterVerification: true,
 		},
 		...(googleEnabled && {
 			socialProviders: {
@@ -37,7 +61,7 @@ function createAuth(
 				},
 			},
 		}),
-		plugins: [convex()],
+		plugins: [convex(), lastLoginMethod()],
 	});
 }
 

@@ -1,3 +1,5 @@
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
@@ -14,10 +16,13 @@ export function JoinChannelForm({
 	isSubmitting,
 	onSubmit,
 }: JoinChannelFormProps) {
+	const isMobile = useIsMobile();
 	return (
 		<form id="join-channel-form" onSubmit={onSubmit} className="space-y-4">
 			<div className="space-y-2">
-				<Label htmlFor="joinCode">Channel Code</Label>
+				<Label htmlFor="joinCode" className={cn(isMobile && "text-base")}>
+					Channel Code
+				</Label>
 				<Input
 					id="joinCode"
 					type="text"
@@ -27,11 +32,16 @@ export function JoinChannelForm({
 					}
 					placeholder="ABC12XYZ"
 					maxLength={8}
-					className="text-center font-mono text-lg uppercase tracking-widest"
+					className={cn(
+						"text-center font-mono uppercase tracking-widest",
+						isMobile ? "text-xl" : "text-lg",
+					)}
 					autoFocus
 					disabled={isSubmitting}
 				/>
-				<p className="text-muted-foreground text-xs">
+				<p
+					className={cn("text-muted-foreground text-xs", isMobile && "text-sm")}
+				>
 					8 characters (letters and numbers)
 				</p>
 			</div>

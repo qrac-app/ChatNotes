@@ -1,24 +1,46 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import type {
 	Doc,
 	Id,
 } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
-import { Inbox, LogIn, Plus, Search, X } from "lucide-react";
+import {
+	ChevronsUpDown,
+	Inbox,
+	LogIn,
+	LogOut,
+	Plus,
+	Search,
+	Settings,
+	X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CreateChannelModal } from "@/components/create-channel-modal";
 import { JoinChannelModal } from "@/components/join-channel-modal";
 import { Button } from "@/components/ui/button";
 import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
 	Sidebar,
 	SidebarContent,
+	SidebarFooter,
 	SidebarHeader,
 	SidebarInput,
+	SidebarMenu,
+	SidebarMenuButton,
+	SidebarMenuItem,
 	useSidebar,
 } from "@/components/ui/sidebar";
 import UserMenu from "@/components/user-menu";
-import { cn } from "@/lib/utils";
+import { authClient } from "@/lib/auth-client";
+import { cn, getInitials } from "@/lib/utils";
 
 interface ChannelsSidebarProps {
 	selectedChannelId: Id<"groups"> | null;
@@ -34,11 +56,13 @@ export function ChannelsSidebar({
 	onChannelSelect,
 	onCreateChannel,
 }: ChannelsSidebarProps) {
+	const navigate = useNavigate();
 	const [searchQuery, setSearchQuery] = useState("");
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 	const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 	const groups = useQuery(api.groups.list);
 	const pendingRequestsCount = useQuery(api.joinRequests.listMyPendingRequests);
+	const user = useQuery(api.auth.getCurrentUser);
 	const { isMobile, setOpenMobile } = useSidebar();
 
 	// Ensure sidebar is open on mobile when no channel is selected
@@ -90,7 +114,12 @@ export function ChannelsSidebar({
 			<Sidebar onOpenChange={handleOpenChange}>
 				<SidebarHeader className="border-sidebar-border border-b p-4">
 					<div className="mb-4 flex items-center justify-between gap-2">
-						<h1 className="font-bold text-sidebar-foreground text-xl">
+						<h1
+							className={cn(
+								"font-bold text-sidebar-foreground text-xl",
+								isMobile && "text-2xl",
+							)}
+						>
 							ChatNotes
 						</h1>
 						<UserMenu />
@@ -98,7 +127,12 @@ export function ChannelsSidebar({
 
 					{/* Search Bar */}
 					<div className="relative mb-3">
-						<Search className="-translate-y-1/2 absolute top-1/2 left-2 h-4 w-4 text-sidebar-foreground/70" />
+						<Search
+							className={cn(
+								"-translate-y-1/2 absolute top-1/2 left-2 text-sidebar-foreground/70",
+								isMobile ? "h-5 w-5" : "h-4 w-4",
+							)}
+						/>
 						<SidebarInput
 							type="text"
 							value={searchQuery}
@@ -106,6 +140,7 @@ export function ChannelsSidebar({
 							placeholder="Search channels..."
 							className={cn(
 								"border-border bg-input pl-8 text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-input",
+								isMobile && "pl-10 text-base",
 								searchQuery && "pr-8",
 							)}
 						/>
@@ -115,7 +150,7 @@ export function ChannelsSidebar({
 								onClick={() => setSearchQuery("")}
 								className="-translate-y-1/2 absolute top-1/2 right-2 text-muted-foreground transition-colors hover:text-foreground"
 							>
-								<X className="h-4 w-4" />
+								<X className={cn(isMobile ? "h-5 w-5" : "h-4 w-4")} />
 							</button>
 						)}
 					</div>
@@ -124,19 +159,30 @@ export function ChannelsSidebar({
 					<div className="space-y-2">
 						<Button
 							onClick={() => setIsJoinModalOpen(true)}
-							className="w-full"
+							className={cn("w-full", isMobile && "py-3 text-base")}
 							variant="default"
 						>
-							<LogIn className="mr-2 h-4 w-4" />
+							<LogIn className={cn("mr-2", isMobile ? "h-5 w-5" : "h-4 w-4")} />
 							Join Channel
 						</Button>
 						{(pendingRequestsCount?.length || 0) > 0 && (
-							<Button asChild className="relative w-full" variant="secondary">
+							<Button
+								asChild
+								className={cn("relative w-full", isMobile && "py-3 text-base")}
+								variant="secondary"
+							>
 								<Link to="/join-requests">
-									<Inbox className="mr-2 h-4 w-4" />
+									<Inbox
+										className={cn("mr-2", isMobile ? "h-5 w-5" : "h-4 w-4")}
+									/>
 									Join Requests
 									{pendingRequestsCount && pendingRequestsCount.length > 0 && (
-										<span className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-white text-xs">
+										<span
+											className={cn(
+												"ml-auto rounded-full bg-red-600 px-2 py-0.5 text-white text-xs",
+												isMobile && "text-sm",
+											)}
+										>
 											{pendingRequestsCount.length}
 										</span>
 									)}
@@ -145,10 +191,13 @@ export function ChannelsSidebar({
 						)}
 						<Button
 							onClick={() => setIsCreateModalOpen(true)}
-							className="w-full border-border bg-input font-semibold text-foreground hover:border-ring hover:bg-secondary"
+							className={cn(
+								"w-full border-border bg-input font-semibold text-foreground hover:border-ring hover:bg-secondary",
+								isMobile && "py-3 text-base",
+							)}
 							variant="outline"
 						>
-							<Plus className="mr-2 h-4 w-4" />
+							<Plus className={cn("mr-2", isMobile ? "h-5 w-5" : "h-4 w-4")} />
 							New Channel
 						</Button>
 					</div>
@@ -156,15 +205,30 @@ export function ChannelsSidebar({
 
 				<SidebarContent className="overflow-y-auto">
 					{groups === undefined ? (
-						<div className="p-4 text-center text-muted-foreground text-sm">
+						<div
+							className={cn(
+								"p-4 text-center text-muted-foreground text-sm",
+								isMobile && "text-base",
+							)}
+						>
 							Loading channels...
 						</div>
 					) : groups === null ? (
-						<div className="p-4 text-center text-muted-foreground text-sm">
+						<div
+							className={cn(
+								"p-4 text-center text-muted-foreground text-sm",
+								isMobile && "text-base",
+							)}
+						>
 							Unable to load channels
 						</div>
 					) : filteredGroups?.length === 0 ? (
-						<div className="p-4 text-center text-muted-foreground text-sm">
+						<div
+							className={cn(
+								"p-4 text-center text-muted-foreground text-sm",
+								isMobile && "text-base",
+							)}
+						>
 							{searchQuery
 								? "No channels found"
 								: "No channels yet. Create or join one above!"}
@@ -184,6 +248,145 @@ export function ChannelsSidebar({
 						</div>
 					)}
 				</SidebarContent>
+
+				<SidebarFooter
+					className={cn(
+						"border-sidebar-border border-t",
+						isMobile ? "p-3" : "p-2",
+					)}
+				>
+					<SidebarMenu>
+						<SidebarMenuItem>
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<SidebarMenuButton
+										size="lg"
+										className={cn(
+											"data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground",
+											isMobile && "h-14",
+										)}
+									>
+										<span
+											className={cn(
+												"relative flex shrink-0 overflow-hidden rounded-lg",
+												isMobile ? "size-10" : "size-8",
+											)}
+										>
+											{user?.image ? (
+												<img
+													src={user.image}
+													alt={user.name || user.email || "User"}
+													className="aspect-square size-full"
+												/>
+											) : (
+												<div
+													className={cn(
+														"flex size-full items-center justify-center rounded-lg bg-sidebar-accent font-semibold text-sidebar-accent-foreground",
+														isMobile ? "text-sm" : "text-xs",
+													)}
+												>
+													{getInitials(user?.name || null, user?.email || null)}
+												</div>
+											)}
+										</span>
+										<div
+											className={cn(
+												"grid flex-1 text-left leading-tight",
+												isMobile ? "text-base" : "text-sm",
+											)}
+										>
+											<span
+												className={cn(
+													"truncate font-medium",
+													isMobile && "text-base",
+												)}
+											>
+												{user?.name || "User"}
+											</span>
+											<span
+												className={cn(
+													"truncate text-sidebar-foreground/70",
+													isMobile ? "text-sm" : "text-xs",
+												)}
+											>
+												{user?.email || ""}
+											</span>
+										</div>
+										<ChevronsUpDown
+											className={cn("ml-auto", isMobile ? "size-5" : "size-4")}
+										/>
+									</SidebarMenuButton>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent
+									className={cn(
+										"w-[--radix-popper-anchor-width]",
+										isMobile && "min-w-48 p-2",
+									)}
+									side="top"
+									align="end"
+									sideOffset={4}
+								>
+									<DropdownMenuLabel
+										className={cn(isMobile && "px-3 py-2 text-base")}
+									>
+										My Account
+									</DropdownMenuLabel>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem
+										disabled
+										className={cn(isMobile && "px-3 py-2.5")}
+									>
+										<span
+											className={cn(
+												"text-muted-foreground",
+												isMobile ? "text-sm" : "text-xs",
+											)}
+										>
+											{user?.email}
+										</span>
+									</DropdownMenuItem>
+									<DropdownMenuItem
+										asChild
+										className={cn(isMobile && "px-3 py-2.5")}
+									>
+										<Link to="/settings/profile" className="cursor-pointer">
+											<Settings
+												className={cn("mr-2", isMobile ? "h-5 w-5" : "h-4 w-4")}
+											/>
+											<span className={cn(isMobile && "text-base")}>
+												Settings
+											</span>
+										</Link>
+									</DropdownMenuItem>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem
+										onClick={() => {
+											authClient.signOut({
+												fetchOptions: {
+													onSuccess: () => {
+														navigate({ to: "/" });
+													},
+												},
+											});
+										}}
+										className={cn(
+											"text-destructive focus:text-destructive",
+											isMobile && "px-3 py-2.5 text-base",
+										)}
+									>
+										<LogOut
+											className={cn(
+												"mr-2 text-destructive",
+												isMobile ? "h-5 w-5" : "h-4 w-4",
+											)}
+										/>
+										Sign out
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</SidebarMenuItem>
+					</SidebarMenu>
+				</SidebarFooter>
 			</Sidebar>
 
 			{/* Join Channel Modal */}
@@ -214,6 +417,7 @@ function ChannelListItem({
 	isActive: boolean;
 	onClick: () => void;
 }) {
+	const { isMobile } = useSidebar();
 	return (
 		<button
 			type="button"
@@ -225,9 +429,21 @@ function ChannelListItem({
 					: "text-sidebar-foreground hover:bg-secondary/30",
 			)}
 		>
-			<div className="font-semibold text-sidebar-foreground">{group.name}</div>
+			<div
+				className={cn(
+					"font-semibold text-sidebar-foreground",
+					isMobile && "text-base",
+				)}
+			>
+				{group.name}
+			</div>
 			{group.description && (
-				<div className="mt-1 truncate text-muted-foreground text-sm">
+				<div
+					className={cn(
+						"mt-1 truncate text-muted-foreground text-sm",
+						isMobile && "text-base",
+					)}
+				>
 					{group.description}
 				</div>
 			)}
