@@ -1,3 +1,5 @@
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
@@ -19,10 +21,11 @@ export function CreateChannelForm({
 	isSubmitting,
 	onSubmit,
 }: CreateChannelFormProps) {
+	const isMobile = useIsMobile();
 	return (
 		<form id="create-channel-form" onSubmit={onSubmit} className="space-y-4">
 			<div className="space-y-2">
-				<Label htmlFor="channelName">
+				<Label htmlFor="channelName" className={cn(isMobile && "text-base")}>
 					Channel Name <span className="text-destructive">*</span>
 				</Label>
 				<Input
@@ -37,7 +40,12 @@ export function CreateChannelForm({
 				/>
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor="channelDescription">Description (optional)</Label>
+				<Label
+					htmlFor="channelDescription"
+					className={cn(isMobile && "text-base")}
+				>
+					Description (optional)
+				</Label>
 				<Textarea
 					id="channelDescription"
 					value={description}
@@ -45,6 +53,7 @@ export function CreateChannelForm({
 					placeholder="Enter channel description..."
 					disabled={isSubmitting}
 					rows={3}
+					className={cn(isMobile && "text-base")}
 				/>
 			</div>
 		</form>

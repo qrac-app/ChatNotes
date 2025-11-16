@@ -166,6 +166,7 @@ function ProfileSettings() {
 
 			if (isNewUser) {
 				toast.success("Profile created successfully! Welcome!");
+				navigate({ to: "/" });
 			} else {
 				toast.success("Profile updated successfully!");
 			}
@@ -403,17 +404,19 @@ function ProfileSettings() {
 									"Save Changes"
 								)}
 							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => {
-									navigate({ to: "/" });
-								}}
-								disabled={isSaving}
-							>
-								Go to Chats
-							</Button>
-							{hasChanges && (
+							{!isNewUser && (
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => {
+										navigate({ to: "/" });
+									}}
+									disabled={isSaving}
+								>
+									Go to Chats
+								</Button>
+							)}
+							{!isNewUser && hasChanges && (
 								<Button
 									type="button"
 									variant="outline"
