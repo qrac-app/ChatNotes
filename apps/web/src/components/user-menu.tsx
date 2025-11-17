@@ -1,5 +1,5 @@
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { Bell, Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,25 +10,42 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useChannelLimit } from "@/hooks/use-channel-limit";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
+import { UpgradeToProModal } from "./upgrade-to-pro-modal";
 
 export default function UserMenu() {
 	const isMobile = useIsMobile();
 	const pendingInvitations = useQuery(api.memberInvitations.listForCurrentUser);
 	const invitationCount = useQuery(api.memberInvitations.countForCurrentUser);
-	const acceptInvitation = useMutation(api.memberInvitations.acceptInvitation);
+	const acceptInvitation = useAction(api.memberInvitations.acceptInvitation);
 	const rejectInvitation = useMutation(api.memberInvitations.rejectInvitation);
 	const [processingId, setProcessingId] = useState<string | null>(null);
+	const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+	const channelLimit = useChannelLimit();
 
 	const handleAccept = async (invitationId: string) => {
+		// Check channel limit before accepting
+		if (!channelLimit.canCreate && !channelLimit.isLoading) {
+			setIsUpgradeModalOpen(true);
+			return;
+		}
+
 		setProcessingId(invitationId);
 		try {
 			await acceptInvitation({ invitationId: invitationId as any });
 			toast.success("Invitation accepted!");
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Failed to accept");
+			// If error is about channel limit, show upgrade modal
+			if (error instanceof Error && error.message.includes("channel limit")) {
+				setIsUpgradeModalOpen(true);
+			} else {
+				toast.error(
+					error instanceof Error ? error.message : "Failed to accept",
+				);
+			}
 		} finally {
 			setProcessingId(null);
 		}
@@ -110,6 +127,11 @@ export default function UserMenu() {
 					</DropdownMenuContent>
 				</DropdownMenu>
 			)}
+			<UpgradeToProModal
+				isOpen={isUpgradeModalOpen}
+				onClose={() => setIsUpgradeModalOpen(false)}
+				message="You've reached the maximum number of channels (5) allowed on the free plan. Upgrade to Pro to accept unlimited channel invitations and unlock more features."
+			/>
 		</div>
 	);
 }

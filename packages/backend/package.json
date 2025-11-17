@@ -17,6 +17,8 @@
 		"@convex-dev/resend": "^0.1.13",
 		"@tanstack-convex-hackaton/domain": "workspace:*",
 		"@tanstack-convex-hackaton/email": "workspace:*",
+		"@useautumn/convex": "^0.0.15",
+		"autumn-js": "^0.1.47",
 		"better-auth": "catalog:",
 		"convex": "catalog:",
 		"resend": "^4.7.0",
