@@ -91,7 +91,9 @@ function HomeComponent() {
 			// If error is about channel limit, show upgrade modal
 			if (
 				error instanceof Error &&
-				error.message.includes("Channel limit reached")
+				(error.message.includes("Channel limit reached") ||
+					error.message.includes("channel limit") ||
+					error.message.includes("Unable to verify"))
 			) {
 				setIsUpgradeModalOpen(true);
 				return; // Don't re-throw the error, just show the modal

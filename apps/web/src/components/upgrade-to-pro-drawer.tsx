@@ -1,10 +1,5 @@
-import {
-	CheckoutDialog,
-	PricingTable,
-	useCustomer,
-	usePricingTable,
-} from "autumn-js/react";
-import { AlertCircle } from "lucide-react";
+import { CheckoutDialog, useCustomer, usePricingTable } from "autumn-js/react";
+import { AlertCircle, Check } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -12,7 +7,6 @@ import {
 	Drawer,
 	DrawerContent,
 	DrawerDescription,
-	DrawerFooter,
 	DrawerHeader,
 	DrawerTitle,
 } from "./ui/drawer";
@@ -28,27 +22,15 @@ export function UpgradeToProDrawer({
 	onClose,
 	message = "You've reached the maximum number of channels allowed on the free plan. Upgrade to Pro to create unlimited channels and unlock more features.",
 }: UpgradeToProDrawerProps) {
-	const { products } = usePricingTable();
-	const { checkout } = useCustomer();
+	const { products, isLoading: productsLoading } = usePricingTable();
+	const { checkout, isLoading: customerLoading } = useCustomer();
 	const isMobile = useIsMobile();
 
 	// Find the "pro" product
 	const proProduct = products?.find((p) => p.id === "pro");
 
-	// Get price from product items (find the price item)
-	const getProductPrice = () => {
-		if (!proProduct)
-			return { primaryText: "Contact us", secondaryText: undefined };
-
-		const priceItem = proProduct.items.find((i) => i.type === "price");
-		if (priceItem?.display) {
-			return {
-				primaryText: priceItem.display.primary_text || "Contact us",
-				secondaryText: priceItem.display.secondary_text,
-			};
-		}
-		return { primaryText: "Contact us", secondaryText: undefined };
-	};
+	// Check if data is still loading
+	const isLoading = productsLoading || customerLoading;
 
 	const handleUpgrade = () => {
 		if (proProduct) {
@@ -76,57 +58,62 @@ export function UpgradeToProDrawer({
 					</div>
 				</DrawerHeader>
 
-				<div className="space-y-4 px-4">
+				<div className="space-y-6 px-4 pb-4">
 					<div className="rounded-lg bg-muted p-4">
 						<p className="text-muted-foreground text-sm">{message}</p>
 					</div>
 
-					{proProduct && (
-						<div className="w-full">
-							<PricingTable
-								productDetails={[
-									{
-										id: proProduct.id,
-										name: proProduct.name,
-										description: proProduct?.display?.description,
-										price: getProductPrice(),
-										items: proProduct.items
-											.filter(
-												(item) => item.type !== "price" && item.feature_id,
-											)
-											.map((item) => ({
-												featureId: item.feature_id,
-												primaryText: item?.display?.primary_text,
-												secondaryText: item?.display?.secondary_text,
-											})),
-										buttonText: proProduct?.display?.button_text,
-										recommendText: proProduct?.display?.recommend_text,
-									},
-								]}
-							/>
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<h4 className="font-semibold text-sm">Pro Plan includes:</h4>
+							<ul className="space-y-2 text-muted-foreground text-sm">
+								<li className="flex items-start gap-2">
+									<Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+									<span>Unlimited channels</span>
+								</li>
+								<li className="flex items-start gap-2">
+									<Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+									<span>Unlimited message storage</span>
+								</li>
+								<li className="flex items-start gap-2">
+									<Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+									<span>Priority support</span>
+								</li>
+								<li className="flex items-start gap-2">
+									<Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+									<span>Advanced analytics</span>
+								</li>
+							</ul>
 						</div>
-					)}
-				</div>
 
-				<DrawerFooter>
-					{proProduct && (
-						<Button
-							type="button"
-							onClick={handleUpgrade}
-							className={cn(isMobile && "text-base")}
-						>
-							Upgrade to Pro
-						</Button>
-					)}
-					<Button
-						type="button"
-						variant="outline"
-						onClick={onClose}
-						className={cn(isMobile && "text-base")}
-					>
-						Maybe Later
-					</Button>
-				</DrawerFooter>
+						{isLoading ? (
+							<div className="flex items-center justify-center p-4">
+								<p className="text-muted-foreground text-sm">Loading...</p>
+							</div>
+						) : (
+							<div className="flex flex-col gap-3 pt-2">
+								<Button
+									type="button"
+									onClick={handleUpgrade}
+									disabled={!proProduct}
+									size="lg"
+									className={cn("w-full", isMobile && "text-base")}
+								>
+									Upgrade to Pro Now
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={onClose}
+									size="lg"
+									className={cn("w-full", isMobile && "text-base")}
+								>
+									Maybe Later
+								</Button>
+							</div>
+						)}
+					</div>
+				</div>
 			</DrawerContent>
 		</Drawer>
 	);
