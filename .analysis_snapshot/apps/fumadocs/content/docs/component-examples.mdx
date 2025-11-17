@@ -1,0 +1,272 @@
+---
+title: Component Examples
+description: Examples of common Fumadocs components and how to use them
+---
+
+# Fumadocs Component Examples
+
+This page showcases common components available in Fumadocs documentation. Use these examples as a reference when writing your documentation.
+
+---
+
+## Callouts
+
+Callouts are great for highlighting important information, warnings, tips, and errors.
+
+### Info Callout
+
+<Callout type="info">
+  This is an **info** callout. Use it to provide general information or context.
+</Callout>
+
+### Warning Callout
+
+<Callout type="warning">
+  This is a **warning** callout. Use it to alert users about potential issues or important considerations.
+</Callout>
+
+### Error Callout
+
+<Callout type="error">
+  This is an **error** callout. Use it to highlight problems or things that need immediate attention.
+</Callout>
+
+### Tip Callout
+
+<Callout type="tip">
+  This is a **tip** callout. Use it to share helpful hints or best practices.
+</Callout>
+
+### Code Example
+
+```mdx
+<Callout type="info">
+  This is an **info** callout. Use it to provide general information.
+</Callout>
+
+<Callout type="warning">
+  This is a **warning** callout.
+</Callout>
+
+<Callout type="error">
+  This is an **error** callout.
+</Callout>
+
+<Callout type="tip">
+  This is a **tip** callout.
+</Callout>
+```
+
+---
+
+## Cards
+
+Cards are perfect for creating navigation links and feature highlights.
+
+### Basic Cards
+
+<Cards>
+  <Card title="Get Started" href="/docs/overview" description="Learn the basics of SplitCraft" />
+  <Card title="Concepts" href="/docs/concepts" description="Understand core concepts" />
+  <Card title="Initial Proposal" href="/docs/initial_proposal" description="Read the full technical proposal" />
+</Cards>
+
+### Code Example
+
+```mdx
+<Cards>
+  <Card title="Get Started" href="/docs/overview" description="Learn the basics" />
+  <Card title="Concepts" href="/docs/concepts" description="Understand core concepts" />
+  <Card title="API Reference" href="/docs/api" description="Browse the API documentation" />
+</Cards>
+```
+
+---
+
+## Code Blocks
+
+Code blocks support syntax highlighting for many languages.
+
+### TypeScript
+
+```ts
+type Currency = 'PEN' | 'USD';
+
+type Money = {
+  amount: number;
+  currency: Currency;
+};
+
+function calculateTotal(items: Money[]): Money {
+  return items.reduce((acc, item) => ({
+    amount: acc.amount + item.amount,
+    currency: acc.currency,
+  }), { amount: 0, currency: 'PEN' });
+}
+```
+
+### JavaScript
+
+```js
+console.log('Hello World');
+
+function greet(name) {
+  return `Hello, ${name}!`;
+}
+
+greet('SplitCraft');
+```
+
+### JSON
+
+```json
+{
+  "name": "SplitCraft",
+  "version": "1.0.0",
+  "features": [
+    "real-time collaboration",
+    "personal ledger",
+    "receipt parsing"
+  ]
+}
+```
+
+### Shell/Bash
+
+```bash
+npm install
+npm run dev
+```
+
+---
+
+## Text Formatting
+
+### Headers
+
+# H1 Header
+## H2 Header
+### H3 Header
+#### H4 Header
+
+### Emphasis
+
+**Bold text** and *italic text* and ***bold italic***
+
+### Lists
+
+#### Unordered List
+
+- Item one
+- Item two
+  - Nested item
+  - Another nested item
+- Item three
+
+#### Ordered List
+
+1. First step
+2. Second step
+3. Third step
+   1. Sub-step
+   2. Another sub-step
+
+### Blockquotes
+
+> This is a blockquote. Use it to highlight quotes or important notes.
+> 
+> It can span multiple lines.
+
+### Links
+
+- [Internal link](./overview)
+- [External link](https://fumadocs.dev)
+- [Link with title](https://nextjs.org "Next.js Documentation")
+
+### Inline Code
+
+Use `inline code` for variable names, function names, or short code snippets.
+
+---
+
+## Tables
+
+Tables are great for displaying structured data.
+
+| Feature | Status | Description |
+|---------|--------|-------------|
+| Real-time collaboration | ✅ | Live updates and presence |
+| Personal Ledger | ✅ | Individual transaction tracking |
+| Receipt parsing | ✅ | Automatic item extraction |
+| Multi-currency | 🚧 | PEN and USD support |
+| Recurring expenses | 📋 | Planned for future |
+
+### Code Example
+
+```markdown
+| Feature | Status | Description |
+|---------|--------|-------------|
+| Real-time | ✅ | Live updates |
+| Ledger | ✅ | Transaction tracking |
+```
+
+---
+
+## Horizontal Rules
+
+Use `---` to create section dividers.
+
+---
+
+## Combined Example
+
+Here's an example combining multiple components:
+
+<Callout type="tip">
+  **Pro Tip:** Combine callouts with code blocks to create comprehensive documentation.
+</Callout>
+
+### Step-by-Step Guide
+
+1. **Create a group** → This is the first step
+   ```ts
+   const group = await createGroup({ name: 'Hackathon Lunch' });
+   ```
+
+2. **Add members** → Invite your friends
+   ```ts
+   await addMembers(group.id, ['user1', 'user2', 'user3']);
+   ```
+
+3. **Upload receipt** → Parse the receipt
+   ```ts
+   const items = await parseReceipt(receiptUrl);
+   ```
+
+<Callout type="info">
+  Each step creates entries in the personal ledger automatically.
+</Callout>
+
+---
+
+## Best Practices
+
+<Callout type="warning">
+  **Remember:** Always test your documentation locally before deploying.
+</Callout>
+
+1. Use callouts sparingly — too many can be distracting
+2. Keep code examples concise and relevant
+3. Use cards for navigation and feature highlights
+4. Structure content with clear headers
+5. Add code examples for complex concepts
+
+---
+
+## More Resources
+
+<Cards>
+  <Card title="Fumadocs Documentation" href="https://fumadocs.dev" description="Official Fumadocs documentation" />
+  <Card title="MDX Documentation" href="https://mdxjs.com" description="Learn about MDX syntax" />
+  <Card title="Next.js Documentation" href="https://nextjs.org/docs" description="Next.js framework docs" />
+</Cards>

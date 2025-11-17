@@ -1,0 +1,58 @@
+name: Deploy Backend and Frontend to Production
+
+on:
+  push:
+    branches:
+      - production
+
+jobs:
+  deploy-production:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install tsx globally
+        run: pnpm add -g tsx
+
+      - name: Build all packages
+        run: pnpm --filter='./packages/*' build
+
+      - name: Deploy Convex Backend
+        working-directory: packages/backend
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY}}
+        run: npx convex deploy
+
+      - name: Deploy Frontend to Alchemy
+        working-directory: apps/web
+        env:
+          ENVIRONMENT: production
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
+          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL }}
+          ALCHEMY_PASSWORD: ${{ vars.ALCHEMY_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+        run: npx alchemy deploy
+
+

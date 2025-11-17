@@ -1,0 +1,297 @@
+---
+title: Reference WhatsApp Architecture & Database Design
+description: Research and analysis of WhatsApp's database architecture for inspiration and learning. This is educational research on publicly available information.
+
+tags:
+  - reference
+  - inspiration
+  - whatsapp
+  - architecture
+  - research
+  - scaling
+---
+
+# Reference: WhatsApp Architecture & Database Design
+
+> **Note:** This document is for educational and research purposes. We analyze publicly available information about WhatsApp's architecture to understand design patterns and scaling strategies. This is legal under fair use for research and learning. We do not copy any proprietary code or designs.
+
+This document explores what we know about WhatsApp's database architecture and why they designed it that way, based on:
+- Public engineering discussions
+- System design interviews
+- Reverse engineering of client-side databases (publicly available)
+- Industry best practices and patterns
+
+---
+
+## What We Know About WhatsApp's Schema
+
+### Server-Side Architecture (Erlang/OTP)
+
+WhatsApp uses **Erlang/OTP** with a custom architecture built on top of **ejabberd** (XMPP server). Their database design is optimized for:
+
+#### 1. In-Memory First Approach
+
+- **Erlang ETS (Erlang Term Storage):** In-memory key-value store
+- Most frequently accessed data stays in memory
+- Disk writes are asynchronous and batched
+- **Why:** Memory is ~1000x faster than disk, and Erlang's actor model handles millions of concurrent operations
+
+#### 2. Data Partitioning (DB Frags)
+
+- Data partitioned into "fragments" (shards)
+- Each fragment managed by a single Erlang process
+- Serialized access per key (no race conditions)
+- **Why:** Horizontal scaling by adding more fragments, consistent hashing for even distribution
+
+#### 3. Asynchronous Persistence
+
+- Messages written to memory first
+- Multiple transaction managers write to disk in parallel
+- Replication streams handle data redundancy
+- **Why:** Absorbs I/O bottlenecks, maintains low latency even during disk slowdowns
+
+### Client-Side Database (SQLite)
+
+WhatsApp uses **SQLite** on client devices with two main databases:
+
+1. **`wa.db`** - Contact list and user data
+2. **`msgstore.db`** - Message history and chat data
+
+**Key Tables (Inferred from Client DB):**
+
+```sql
+-- Messages table (simplified from msgstore.db)
+CREATE TABLE messages (
+  _id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key_remote_jid TEXT,           -- Chat ID (phone number or group JID)
+  key_from_me INTEGER,            -- 0 = received, 1 = sent
+  key_id TEXT,                   -- Message ID
+  data TEXT,                     -- Message content
+  timestamp INTEGER,             -- Unix timestamp
+  media_url TEXT,                -- Media file path/URL
+  media_mime_type TEXT,          -- MIME type
+  media_wa_type INTEGER,         -- WhatsApp message type
+  status INTEGER,                -- 0=pending, 1=sent, 2=delivered, 3=read
+  needs_push INTEGER,            -- Push notification flag
+  received_timestamp INTEGER,    -- When message was received
+  receipt_server_timestamp INTEGER, -- Delivery receipt timestamp
+  read_timestamp INTEGER,        -- Read receipt timestamp
+  played_timestamp INTEGER       -- Played timestamp (for media)
+);
+
+-- Reactions (introduced in 2022)
+CREATE TABLE message_reactions (
+  _id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_row_id INTEGER,        -- Foreign key to messages._id
+  jid TEXT,                      -- User who reacted (phone number)
+  reaction TEXT,                 -- Emoji (e.g., "❤️", "👍")
+  timestamp INTEGER,             -- When reaction was added
+  FOREIGN KEY(message_row_id) REFERENCES messages(_id)
+);
+```
+
+---
+
+## Key Design Decisions & Why They Matter
+
+### 1. Separate Reactions Table
+
+**WhatsApp's Approach:**
+- Reactions stored in separate `message_reactions` table
+- One row per user-emoji-message combination
+- No array fields in messages table
+
+**Why This Design:**
+- ✅ **Scalability:** Arrays have size limits (PostgreSQL: ~1GB, SQLite: varies)
+- ✅ **Query Performance:** Easy to find "who reacted with ❤️?" without scanning arrays
+- ✅ **Indexing:** Can index `(message_id, emoji)` for fast lookups
+- ✅ **Atomic Operations:** Add/remove reactions without locking entire message row
+- ✅ **Analytics:** Easy to count reactions per emoji, per user, per message
+
+**Example Query Pattern:**
+```sql
+-- Get all reactions for a message (fast with index)
+SELECT emoji, COUNT(*) as count, GROUP_CONCAT(jid) as users
+FROM message_reactions
+WHERE message_row_id = ?
+GROUP BY emoji;
+
+-- Check if user already reacted
+SELECT * FROM message_reactions
+WHERE message_row_id = ? AND jid = ? AND emoji = ?;
+```
+
+**Key Insight:** This pattern scales to millions of reactions per message without performance degradation.
+
+---
+
+### 2. Message Status Tracking
+
+**WhatsApp's Approach:**
+- Separate timestamps for each status: `sent`, `delivered`, `read`, `played`
+- Denormalized status fields in messages table
+- Status updates are mutations, not separate events
+
+**Why This Design:**
+- ✅ **Performance:** Single row read to check all statuses
+- ✅ **Atomic Updates:** Status changes are atomic (no race conditions)
+- ✅ **Query Efficiency:** "Show all unread messages" = simple WHERE clause
+- ✅ **Offline Support:** Status can be updated when user comes online
+
+**Key Insight:** Denormalizing status fields improves read performance at the cost of slightly more complex writes.
+
+---
+
+### 3. Denormalized Group ID in Messages
+
+**WhatsApp's Approach:**
+- Messages table includes both `key_remote_jid` (chat ID) and group context
+- Denormalized for query performance
+
+**Why This Design:**
+- ✅ **Query Speed:** "Get all messages in group X" = single index lookup
+- ✅ **Sharding:** Can partition messages by `groupId` for horizontal scaling
+- ✅ **Consistency:** Trade-off: must update if note moves groups (rare operation)
+
+**Key Insight:** Denormalization is worth it when the denormalized data rarely changes and queries are frequent.
+
+---
+
+### 4. Message ID Generation
+
+**WhatsApp's Approach:**
+- Client generates message IDs (UUID-like)
+- Server validates uniqueness
+- Prevents duplicate messages during retries
+
+**Why This Design:**
+- ✅ **Idempotency:** Client can retry send without creating duplicates
+- ✅ **Offline Support:** Client can queue messages with IDs before sending
+- ✅ **Distributed:** No single point of failure for ID generation
+
+**Key Insight:** Client-side ID generation enables offline-first architecture and prevents duplicate messages.
+
+---
+
+### 5. Soft Deletes (Implied)
+
+**WhatsApp's Approach:**
+- Messages are "deleted" but often remain in database
+- End-to-end encryption means server can't read content anyway
+- Client-side deletion removes from UI
+
+**Why This Design:**
+- ✅ **Audit Trail:** Can investigate abuse/spam
+- ✅ **Restore:** Can restore accidentally deleted messages
+- ✅ **Compliance:** GDPR/legal requirements for data retention
+
+**Key Insight:** Soft deletes provide flexibility for compliance and user experience (undelete).
+
+---
+
+## Scaling Patterns for Billions of Messages
+
+### 1. Sharding Strategy
+
+**WhatsApp's Approach:**
+- Partition messages by `chat_id` or `user_id` hash
+- Each shard handles subset of users/chats
+- Consistent hashing for even distribution
+
+**Why This Works:**
+- Horizontal scaling: add more shards as load increases
+- No single shard becomes bottleneck
+- Queries are localized to single shard
+
+**Key Insight:** Sharding by user/chat ensures all messages for a conversation are on the same shard, reducing cross-shard queries.
+
+---
+
+### 2. Caching Strategy
+
+**WhatsApp's Approach:**
+- In-memory cache (ETS) for hot data
+- Recent messages cached per user
+- User profiles cached globally
+
+**Why This Works:**
+- 80/20 rule: 20% of data accessed 80% of time
+- Reduces database load by 10-100x
+- Memory is fast, disk is slow
+
+**Key Insight:** Cache the most frequently accessed data (recent messages, user profiles) to reduce database load.
+
+---
+
+### 3. Message Delivery Pattern
+
+**WhatsApp's Approach:**
+- **Store and Forward:** Messages stored on server until delivered
+- **Offline Queue:** Undelivered messages in memory cache
+- **Retry Logic:** Exponential backoff for failed deliveries
+
+**Why This Works:**
+- Handles offline users gracefully
+- No message loss during network issues
+- Efficient resource usage (only store undelivered messages)
+
+**Key Insight:** Store-and-forward pattern is essential for reliable messaging in unreliable networks.
+
+---
+
+### 4. Write Optimization
+
+**WhatsApp's Approach:**
+- Batch writes: multiple messages written together
+- Async writes: write to disk in background
+- Write-ahead logging (WAL) for durability
+
+**Why This Works:**
+- Reduces disk I/O by 10-100x
+- Maintains low latency for users
+- Trade-off: small risk of data loss on crash (mitigated by replication)
+
+**Key Insight:** Batching and async writes maintain low latency while ensuring durability through replication.
+
+---
+
+## Key Takeaways
+
+1. **Separate Reactions Table:** Scales infinitely, enables efficient queries
+2. **Denormalize for Query Speed:** Trade consistency for performance where queries are frequent
+3. **Soft Deletes:** Provide flexibility for compliance and UX
+4. **Timestamp-Based Status:** Better than boolean flags for analytics and debugging
+5. **Index Everything:** Proper indexing is critical for query performance
+6. **Partition by Group:** Enables horizontal scaling while keeping related data together
+
+---
+
+## Differences from Our Design
+
+**What We Do Differently:**
+1. **Edit History:** We track full edit history (Telegram-style), WhatsApp doesn't
+2. **Task Completion:** We track who completed tasks (`completedBy`), WhatsApp doesn't need this
+3. **Permission Granularity:** We have fine-grained permissions per member, WhatsApp has simpler roles
+4. **Message Retention:** We support configurable retention policies, WhatsApp keeps everything (encrypted)
+
+**Why These Differences:**
+- Our use case: collaborative task management, not just messaging
+- We need more metadata for collaboration features
+- We're building for different scale (millions vs billions)
+
+---
+
+## References & Further Reading
+
+- **Erlang/OTP Documentation:** https://www.erlang.org/doc/
+- **System Design Interviews:** YouTube videos on WhatsApp architecture
+- **ejabberd Documentation:** XMPP server architecture
+- **SQLite Documentation:** Client-side database patterns
+- **GeeksforGeeks:** Database design articles for messaging apps
+
+---
+
+## Legal Disclaimer
+
+This document is for educational and research purposes only. All information is based on publicly available sources, system design discussions, and reverse engineering of client-side databases (which are publicly accessible on user devices). We do not copy any proprietary code, designs, or trade secrets. This analysis is legal under fair use for research and learning purposes.
+

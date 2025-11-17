@@ -1,0 +1,50 @@
+# Cursor Rules for TanStack Convex Hackathon
+
+This project uses context-specific cursor rules organized by file type. See `.cursor/` directory for detailed rules.
+
+## Quick Reference
+
+### MDX Files (`**/*.mdx`)
+- See `.cursor/mdx-files.md` for full rules
+- **Critical:** No colons (`:`) or ampersands (`&`) in frontmatter titles
+- Keep descriptions under 200 characters
+- Use kebab-case for tags
+- Always use proper syntax highlighting in code blocks
+
+### TypeScript Files (`**/*.ts`, `**/*.tsx`)
+- See `.cursor/typescript-files.md` for full rules
+- Always use explicit types (no `any`)
+- Follow Convex patterns for queries/mutations
+- Use proper error handling
+- Follow React best practices for components
+
+## File-Specific Rules
+
+When working with these file types, apply the corresponding rules:
+
+- **MDX files** (`apps/fumadocs/content/docs/**/*.mdx`) → `.cursor/mdx-files.md`
+- **TypeScript files** (`**/*.ts`, `**/*.tsx`) → `.cursor/typescript-files.md`
+
+## Project Structure
+
+- `apps/fumadocs/` - Documentation (MDX files)
+- `apps/web/` - Frontend application (TypeScript/React)
+- `packages/backend/convex/` - Convex backend (TypeScript)
+
+## Important Rules
+
+### For MDX Files:
+1. **Never use colons in frontmatter title:** `title: Reference WhatsApp Architecture` ✅ not `title: Reference: WhatsApp Architecture` ❌
+2. **Never use ampersands in frontmatter title:** Use "and" instead of "&"
+3. **Keep descriptions under 200 characters**
+4. **Always close frontmatter with `---`**
+
+### For TypeScript Files:
+1. **Always type function parameters and return types**
+2. **Use Convex patterns:** `query`, `mutation`, `action` from `_generated/server`
+3. **Use proper validation:** `v.string()`, `v.id()`, etc. from `convex/values`
+4. **Handle errors properly:** Use try/catch for async operations
+5. **Never use `confirm()` method:** Always use the `ConfirmationModal` component from `@/components/confirmation-modal` instead of the browser's `confirm()` method for better UX and consistency
+
+Refer to specific rule files in `.cursor/` for detailed guidelines.
+

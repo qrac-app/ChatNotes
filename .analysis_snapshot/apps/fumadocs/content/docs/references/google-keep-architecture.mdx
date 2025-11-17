@@ -1,0 +1,880 @@
+---
+title: Reference Google Keep and Todo App Architecture
+description: Database schema and architecture patterns for sticky note chat app with nesting, reminders, sharing, and real-time collaboration
+
+tags:
+  - reference
+  - inspiration
+  - google-keep
+  - todo-apps
+  - architecture
+  - research
+  - task-management
+---
+
+# Reference: Google Keep & Todo App Architecture
+
+This document explores patterns from Google Keep for our sticky note chat app, focusing on:
+- Todo list structure and nesting
+- Task completion tracking
+- Reminder patterns
+- Note organization
+
+Based on:
+- Public API documentation and behavior analysis
+- Open-source todo app implementations
+- Industry best practices for task management
+- Common patterns across todo applications
+
+## Output that we want to get from this document
+
+- How to design a database schema for the sticky note chat app
+- How to design a notes table which is performant and scalable
+- How to enable nested checklist items - with an N-level of nesting
+- How to build a reminder table - for the entire note and for the individual items
+- How to share notes with other users and how to collaborate
+- How to handle real-time collaboration
+
+---
+
+## 1. Database Schema Design
+
+### Complete Schema Overview
+
+**Core Tables:**
+- `users` - User accounts
+- `groups` - Workspaces/collections of notes
+- `notes` - Sticky notes (containers for messages/checklist items)
+- `messages` - Messages or todos within notes
+- `checklist_items` - Nested checklist items (N-level support)
+- `reminders` - Separate reminders table (for notes and items)
+- `note_collaborators` - Sharing and collaboration
+- `reactions` - Message reactions
+
+### Database Schema
+
+```sql
+-- Users table
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  email TEXT,
+  name TEXT,
+  avatar_url TEXT,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+
+-- Groups (workspaces)
+CREATE TABLE groups (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  description TEXT,
+  owner_id TEXT REFERENCES users(id),
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+
+-- Notes table (sticky notes)
+CREATE TABLE notes (
+  id TEXT PRIMARY KEY,
+  group_id TEXT REFERENCES groups(id),
+  title TEXT,
+  description TEXT,
+  created_by TEXT REFERENCES users(id),
+  color TEXT,                      -- Sticky note color
+  is_pinned BOOLEAN DEFAULT FALSE,
+  is_archived BOOLEAN DEFAULT FALSE,
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMP,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+
+-- Messages (text or todos within notes)
+CREATE TABLE messages (
+  id TEXT PRIMARY KEY,
+  note_id TEXT REFERENCES notes(id),
+  group_id TEXT,                   -- Denormalized for efficient queries
+  author_id TEXT REFERENCES users(id),
+  
+  -- Content
+  content TEXT,
+  type TEXT,                       -- 'text' | 'todo'
+  
+  -- Task state (if type === 'todo')
+  done_at TIMESTAMP,               -- NULL = pending, TIMESTAMP = completed
+  completed_by TEXT REFERENCES users(id),
+  
+  -- Metadata
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  edited_at TIMESTAMP,
+  edit_count INTEGER DEFAULT 0,
+  deleted_at TIMESTAMP,            -- Soft delete
+  
+  -- Edit history
+  original_content TEXT,
+  edit_history JSONB,              -- Array of edit versions
+);
+
+-- Checklist items (N-level nesting support)
+CREATE TABLE checklist_items (
+  id TEXT PRIMARY KEY,
+  note_id TEXT REFERENCES notes(id),
+  message_id TEXT REFERENCES messages(id),  -- If created from message
+  parent_item_id TEXT REFERENCES checklist_items(id),  -- For N-level nesting
+  text TEXT,
+  is_checked BOOLEAN DEFAULT FALSE,
+  checked_at TIMESTAMP,            -- NULL = pending, TIMESTAMP = completed
+  position INTEGER,                -- Order within parent
+  level INTEGER DEFAULT 0,         -- Depth level (0 = root, 1 = child, etc.)
+  path TEXT,                       -- Materialized path (e.g., "1/2/3")
+  
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  deleted_at TIMESTAMP,
+);
+
+-- Reminders table (separate table for notes and items)
+CREATE TABLE reminders (
+  id TEXT PRIMARY KEY,
+  
+  -- What this reminder is for
+  note_id TEXT REFERENCES notes(id),           -- NULL if item-level
+  checklist_item_id TEXT REFERENCES checklist_items(id),  -- NULL if note-level
+  
+  -- Reminder details
+  reminder_at TIMESTAMP NOT NULL,              -- When to remind
+  reminder_location TEXT,                      -- Location-based reminder
+  due_date DATE,
+  due_time TIME,
+  is_recurring BOOLEAN DEFAULT FALSE,
+  recurrence_rule TEXT,                        -- RRULE format
+  
+  -- Status
+  is_sent BOOLEAN DEFAULT FALSE,
+  sent_at TIMESTAMP,
+  
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+
+-- Note collaborators (sharing)
+CREATE TABLE note_collaborators (
+  id TEXT PRIMARY KEY,
+  note_id TEXT REFERENCES notes(id),
+  user_id TEXT REFERENCES users(id),
+  role TEXT,                       -- 'owner', 'editor', 'viewer'
+  invited_by TEXT REFERENCES users(id),
+  joined_at TIMESTAMP,
+  
+  -- Permissions
+  can_edit BOOLEAN DEFAULT FALSE,
+  can_delete BOOLEAN DEFAULT FALSE,
+  can_share BOOLEAN DEFAULT FALSE,
+  
+  PRIMARY KEY (note_id, user_id)
+);
+
+-- Reactions
+CREATE TABLE reactions (
+  id TEXT PRIMARY KEY,
+  message_id TEXT REFERENCES messages(id),
+  user_id TEXT REFERENCES users(id),
+  emoji TEXT,
+  created_at TIMESTAMP,
+  
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+```
+
+### Indexes for Performance
+
+```sql
+-- Notes indexes
+CREATE INDEX idx_notes_group_id ON notes(group_id);
+CREATE INDEX idx_notes_created_by ON notes(created_by);
+CREATE INDEX idx_notes_is_pinned ON notes(is_pinned) WHERE is_pinned = TRUE;
+CREATE INDEX idx_notes_is_deleted ON notes(is_deleted) WHERE is_deleted = FALSE;
+
+-- Messages indexes
+CREATE INDEX idx_messages_note_id ON messages(note_id);
+CREATE INDEX idx_messages_group_id ON messages(group_id);
+CREATE INDEX idx_messages_author_id ON messages(author_id);
+CREATE INDEX idx_messages_type ON messages(type);
+CREATE INDEX idx_messages_created_at ON messages(created_at DESC);
+
+-- Checklist items indexes (critical for N-level nesting)
+CREATE INDEX idx_checklist_items_note_id ON checklist_items(note_id);
+CREATE INDEX idx_checklist_items_parent_item_id ON checklist_items(parent_item_id);
+CREATE INDEX idx_checklist_items_path ON checklist_items(path);  -- For materialized path queries
+CREATE INDEX idx_checklist_items_level ON checklist_items(level);
+CREATE INDEX idx_checklist_items_note_parent ON checklist_items(note_id, parent_item_id);
+
+-- Reminders indexes
+CREATE INDEX idx_reminders_note_id ON reminders(note_id);
+CREATE INDEX idx_reminders_checklist_item_id ON reminders(checklist_item_id);
+CREATE INDEX idx_reminders_reminder_at ON reminders(reminder_at) WHERE is_sent = FALSE;
+CREATE INDEX idx_reminders_upcoming ON reminders(reminder_at) 
+  WHERE is_sent = FALSE AND reminder_at <= NOW();
+
+-- Collaborators indexes
+CREATE INDEX idx_note_collaborators_note_id ON note_collaborators(note_id);
+CREATE INDEX idx_note_collaborators_user_id ON note_collaborators(user_id);
+```
+
+---
+
+## 2. Notes Table: Performance & Scalability
+
+### Table Structure
+
+The `notes` table is designed for performance and scalability:
+
+**Key Design Decisions:**
+- **Denormalized `group_id`:** Direct reference to group (faster queries)
+- **Soft delete:** `is_deleted` flag with `deleted_at` timestamp
+- **Indexes:** Strategic indexes for common query patterns
+- **Pagination support:** `created_at` index for time-based pagination
+
+### Query Patterns
+
+**Get notes for a group (paginated):**
+```sql
+SELECT * FROM notes
+WHERE group_id = ?
+  AND is_deleted = FALSE
+ORDER BY is_pinned DESC, created_at DESC
+LIMIT 50 OFFSET ?;
+```
+
+**Get user's notes across all groups:**
+```sql
+SELECT n.*, g.name as group_name
+FROM notes n
+JOIN groups g ON n.group_id = g.id
+WHERE n.created_by = ?
+  AND n.is_deleted = FALSE
+ORDER BY n.is_pinned DESC, n.created_at DESC;
+```
+
+### Scaling Strategies
+
+1. **Pagination:** Always paginate note lists (50-100 per page)
+2. **Indexes:** Strategic indexes on `group_id`, `created_by`, `is_pinned`
+3. **Soft Delete Filtering:** Index on `is_deleted` with WHERE clause
+4. **Denormalization:** `group_id` in messages for fast group queries
+5. **Caching:** Cache frequently accessed notes (hot notes)
+
+---
+
+## 3. N-Level Nesting for Checklist Items
+
+### Adjacency List Pattern
+
+**Structure:**
+- Each item has `parent_item_id` (NULL = root level)
+- `level` field tracks depth (0 = root, 1 = child, 2 = grandchild, etc.)
+- `path` field for materialized path pattern (optional optimization)
+
+### Database Schema
+
+```sql
+CREATE TABLE checklist_items (
+  id TEXT PRIMARY KEY,
+  note_id TEXT REFERENCES notes(id),
+  parent_item_id TEXT REFERENCES checklist_items(id),  -- NULL = root level
+  text TEXT,
+  is_checked BOOLEAN DEFAULT FALSE,
+  checked_at TIMESTAMP,
+  position INTEGER,
+  level INTEGER DEFAULT 0,         -- Depth: 0 = root, 1 = child, 2 = grandchild, etc.
+  path TEXT,                       -- Materialized path: "1/2/3" (parent IDs)
+  
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+```
+
+### Querying N-Level Nested Structure
+
+**Recursive Query (PostgreSQL):**
+```sql
+-- Get all items for a note with full hierarchy
+WITH RECURSIVE item_tree AS (
+  -- Root items (level 0)
+  SELECT 
+    id,
+    note_id,
+    parent_item_id,
+    text,
+    is_checked,
+    checked_at,
+    position,
+    level,
+    0 as depth,
+    ARRAY[id] as path
+  FROM checklist_items
+  WHERE note_id = ? AND parent_item_id IS NULL
+  
+  UNION ALL
+  
+  -- Recursive: children of items in the tree
+  SELECT 
+    ci.id,
+    ci.note_id,
+    ci.parent_item_id,
+    ci.text,
+    ci.is_checked,
+    ci.checked_at,
+    ci.position,
+    ci.level,
+    it.depth + 1,
+    it.path || ci.id
+  FROM checklist_items ci
+  JOIN item_tree it ON ci.parent_item_id = it.id
+  WHERE ci.note_id = ?
+)
+SELECT * FROM item_tree
+ORDER BY path, position;
+```
+
+**Materialized Path Query (Alternative - Faster):**
+```sql
+-- Using path field (pre-computed)
+SELECT * FROM checklist_items
+WHERE note_id = ?
+ORDER BY path, position;
+```
+
+**Get All Children of an Item:**
+```sql
+-- Get all descendants of an item
+WITH RECURSIVE descendants AS (
+  SELECT id, parent_item_id, text, level
+  FROM checklist_items
+  WHERE id = ?  -- Starting item
+  
+  UNION ALL
+  
+  SELECT ci.id, ci.parent_item_id, ci.text, ci.level
+  FROM checklist_items ci
+  JOIN descendants d ON ci.parent_item_id = d.id
+)
+SELECT * FROM descendants WHERE id != ?;
+```
+
+**Get Item Path (breadcrumb):**
+```sql
+-- Get path from root to item
+WITH RECURSIVE item_path AS (
+  SELECT id, parent_item_id, text, level
+  FROM checklist_items
+  WHERE id = ?  -- Target item
+  
+  UNION ALL
+  
+  SELECT ci.id, ci.parent_item_id, ci.text, ci.level
+  FROM checklist_items ci
+  JOIN item_path ip ON ci.id = ip.parent_item_id
+)
+SELECT * FROM item_path ORDER BY level;
+```
+
+### Convex/TypeScript Implementation
+
+```typescript
+// Get nested items for a note (Convex)
+async function getNestedItems(noteId: string) {
+  const allItems = await db
+    .query("checklist_items")
+    .withIndex("by_noteId", (q) => q.eq("noteId", noteId))
+    .filter((q) => q.eq(q.field("deletedAt"), undefined))
+    .collect();
+  
+  // Build tree structure
+  const itemMap = new Map(allItems.map(item => [item.id, item]));
+  const rootItems: ChecklistItem[] = [];
+  
+  for (const item of allItems) {
+    if (!item.parentItemId) {
+      rootItems.push(item);
+    } else {
+      const parent = itemMap.get(item.parentItemId);
+      if (parent) {
+        if (!parent.children) parent.children = [];
+        parent.children.push(item);
+      }
+    }
+  }
+  
+  // Sort by position
+  const sortItems = (items: ChecklistItem[]) => {
+    items.sort((a, b) => a.position - b.position);
+    items.forEach(item => {
+      if (item.children) sortItems(item.children);
+    });
+  };
+  
+  sortItems(rootItems);
+  return rootItems;
+}
+```
+
+### Nesting Rules
+
+- **Maximum depth:** Configurable (e.g., 10 levels)
+- **Validation:** Prevent circular references (parent cannot be own descendant)
+- **Path calculation:** Auto-calculate `path` field when parent changes
+- **Level calculation:** Auto-calculate `level` based on parent
+
+---
+
+## 4. Reminder Table Design
+
+### Separate Reminders Table
+
+**Why Separate Table:**
+- Multiple reminders per note/item (future flexibility)
+- Better querying for upcoming reminders
+- Supports recurring reminders
+- Cleaner schema (no embedded fields)
+
+### Database Schema
+
+```sql
+CREATE TABLE reminders (
+  id TEXT PRIMARY KEY,
+  
+  -- What this reminder is for
+  note_id TEXT REFERENCES notes(id),                    -- NULL if item-level
+  checklist_item_id TEXT REFERENCES checklist_items(id),  -- NULL if note-level
+  message_id TEXT REFERENCES messages(id),              -- NULL if not from message
+  
+  -- Reminder details
+  reminder_at TIMESTAMP NOT NULL,                      -- When to remind
+  reminder_location TEXT,                              -- Location-based reminder
+  due_date DATE,
+  due_time TIME,
+  is_recurring BOOLEAN DEFAULT FALSE,
+  recurrence_rule TEXT,                                -- RRULE format
+  
+  -- Status
+  is_sent BOOLEAN DEFAULT FALSE,
+  sent_at TIMESTAMP,
+  
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+);
+
+-- Constraints
+ALTER TABLE reminders ADD CONSTRAINT check_reminder_target CHECK (
+  (note_id IS NOT NULL AND checklist_item_id IS NULL) OR
+  (note_id IS NULL AND checklist_item_id IS NOT NULL)
+);
+```
+
+### Reminder Resolution Logic
+
+**Get Effective Reminder for Item:**
+```sql
+-- Get reminder for checklist item (item-level or note-level fallback)
+SELECT 
+  COALESCE(
+    (SELECT reminder_at FROM reminders 
+     WHERE checklist_item_id = ? AND is_sent = FALSE 
+     ORDER BY reminder_at ASC LIMIT 1),
+    (SELECT reminder_at FROM reminders 
+     WHERE note_id = (SELECT note_id FROM checklist_items WHERE id = ?) 
+     AND is_sent = FALSE 
+     ORDER BY reminder_at ASC LIMIT 1)
+  ) as effective_reminder_at;
+```
+
+**Query Upcoming Reminders:**
+```sql
+-- Get all reminders that need to be sent
+SELECT 
+  r.id,
+  r.reminder_at,
+  r.reminder_location,
+  r.note_id,
+  r.checklist_item_id,
+  n.title as note_title,
+  ci.text as item_text,
+  CASE 
+    WHEN r.checklist_item_id IS NOT NULL THEN 'item'
+    WHEN r.note_id IS NOT NULL THEN 'note'
+  END as reminder_type
+FROM reminders r
+LEFT JOIN notes n ON r.note_id = n.id
+LEFT JOIN checklist_items ci ON r.checklist_item_id = ci.id
+WHERE r.is_sent = FALSE
+  AND r.reminder_at <= NOW()
+  AND (n.is_deleted = FALSE OR n.is_deleted IS NULL)
+  AND (ci.deleted_at IS NULL OR ci.deleted_at IS NULL)
+ORDER BY r.reminder_at ASC;
+```
+
+### Convex/TypeScript Implementation
+
+```typescript
+// Get effective reminder for a checklist item
+async function getEffectiveReminder(itemId: string) {
+  // Try item-level reminder first
+  const itemReminder = await db
+    .query("reminders")
+    .withIndex("by_checklistItemId", (q) => q.eq("checklistItemId", itemId))
+    .filter((q) => q.eq(q.field("isSent"), false))
+    .order("asc")
+    .first();
+  
+  if (itemReminder) {
+    return itemReminder;
+  }
+  
+  // Fallback to note-level reminder
+  const item = await db.get(itemId);
+  if (!item) return null;
+  
+  const noteReminder = await db
+    .query("reminders")
+    .withIndex("by_noteId", (q) => q.eq("noteId", item.noteId))
+    .filter((q) => q.eq(q.field("isSent"), false))
+    .order("asc")
+    .first();
+  
+  return noteReminder;
+}
+
+// Process reminders (cron job)
+async function processReminders() {
+  const now = Date.now();
+  
+  const upcomingReminders = await db
+    .query("reminders")
+    .withIndex("by_reminderAt", (q) => q.lte("reminderAt", now))
+    .filter((q) => q.eq(q.field("isSent"), false))
+    .collect();
+  
+  for (const reminder of upcomingReminders) {
+    // Send notification
+    await sendReminderNotification(reminder);
+    
+    // Mark as sent
+    await db.patch(reminder.id, {
+      isSent: true,
+      sentAt: now,
+    });
+    
+    // If recurring, create next reminder
+    if (reminder.isRecurring && reminder.recurrenceRule) {
+      const nextReminderAt = calculateNextRecurrence(
+        reminder.reminderAt,
+        reminder.recurrenceRule
+      );
+      
+      await db.insert("reminders", {
+        ...reminder,
+        id: generateId(),
+        reminderAt: nextReminderAt,
+        isSent: false,
+        sentAt: undefined,
+      });
+    }
+  }
+}
+```
+
+---
+
+## 5. Sharing & Collaboration
+
+### Note Collaborators Table
+
+**Database Schema:**
+```sql
+CREATE TABLE note_collaborators (
+  id TEXT PRIMARY KEY,
+  note_id TEXT REFERENCES notes(id),
+  user_id TEXT REFERENCES users(id),
+  role TEXT,                       -- 'owner', 'editor', 'viewer'
+  invited_by TEXT REFERENCES users(id),
+  joined_at TIMESTAMP,
+  
+  -- Granular permissions
+  can_edit BOOLEAN DEFAULT FALSE,
+  can_delete BOOLEAN DEFAULT FALSE,
+  can_share BOOLEAN DEFAULT FALSE,
+  can_add_items BOOLEAN DEFAULT FALSE,
+  can_complete_items BOOLEAN DEFAULT FALSE,
+  
+  PRIMARY KEY (note_id, user_id)
+);
+```
+
+### Permission Levels
+
+**Role Permissions:**
+- **Owner:** Full control (can't be removed)
+- **Editor:** Can edit note and items, can't delete note
+- **Viewer:** Read-only access
+
+**Permission Matrix:**
+| Role | Edit Note | Delete Note | Add Items | Complete Items | Share |
+|------|-----------|-------------|-----------|----------------|-------|
+| Owner | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Editor | ✅ | ❌ | ✅ | ✅ | ⚠️ (if can_share) |
+| Viewer | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+### Sharing Workflows
+
+**Invite User to Note:**
+```sql
+-- Add collaborator
+INSERT INTO note_collaborators (
+  id, note_id, user_id, role, invited_by, joined_at,
+  can_edit, can_delete, can_share, can_add_items, can_complete_items
+) VALUES (
+  ?, ?, ?, 'editor', ?, NOW(),
+  TRUE, FALSE, FALSE, TRUE, TRUE
+);
+```
+
+**Check User Permissions:**
+```sql
+-- Check if user can edit note
+SELECT 
+  nc.role,
+  nc.can_edit,
+  n.created_by = ? as is_owner
+FROM note_collaborators nc
+JOIN notes n ON nc.note_id = n.id
+WHERE nc.note_id = ? AND nc.user_id = ?;
+```
+
+### Convex/TypeScript Implementation
+
+```typescript
+// Check if user can edit note
+async function canUserEditNote(noteId: string, userId: string): Promise<boolean> {
+  const note = await db.get(noteId);
+  if (!note) return false;
+  
+  // Owner can always edit
+  if (note.createdBy === userId) return true;
+  
+  // Check collaborator permissions
+  const collaborator = await db
+    .query("note_collaborators")
+    .withIndex("by_noteId_userId", (q) => 
+      q.eq("noteId", noteId).eq("userId", userId)
+    )
+    .first();
+  
+  if (!collaborator) return false;
+  
+  return collaborator.role === 'owner' || 
+         collaborator.role === 'editor' || 
+         collaborator.canEdit;
+}
+
+// Share note with user
+async function shareNoteWithUser(
+  noteId: string,
+  userId: string,
+  role: 'editor' | 'viewer',
+  invitedBy: string
+) {
+  // Check if inviter has share permission
+  const canShare = await canUserShareNote(noteId, invitedBy);
+  if (!canShare) throw new Error("No permission to share");
+  
+  // Add collaborator
+  await db.insert("note_collaborators", {
+    id: generateId(),
+    noteId,
+    userId,
+    role,
+    invitedBy,
+    joinedAt: Date.now(),
+    canEdit: role === 'editor',
+    canDelete: false,
+    canShare: false,
+    canAddItems: role === 'editor',
+    canCompleteItems: role !== 'viewer',
+  });
+}
+```
+
+---
+
+## 6. Real-Time Collaboration
+
+### Convex Subscriptions Pattern
+
+**Subscribe to Note Changes:**
+```typescript
+// Subscribe to note and all its messages/items
+export const getNoteWithMessages = query({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, args) => {
+    const note = await ctx.db.get(args.noteId);
+    if (!note) return null;
+    
+    // Check permissions
+    const hasAccess = await checkNoteAccess(ctx, args.noteId);
+    if (!hasAccess) throw new Error("No access");
+    
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_noteId", (q) => q.eq("noteId", args.noteId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+    
+    const items = await getNestedItems(ctx, args.noteId);
+    
+    return {
+      note,
+      messages,
+      items,
+    };
+  },
+});
+
+// Real-time updates (client-side)
+const noteData = useQuery(api.getNoteWithMessages, { noteId });
+// Automatically updates when note/messages/items change
+```
+
+### Conflict Resolution
+
+**Optimistic Updates:**
+```typescript
+// Update message with optimistic UI
+async function updateMessage(messageId: string, content: string) {
+  // Optimistic update (immediate UI feedback)
+  setOptimisticUpdate(messageId, { content });
+  
+  try {
+    // Server update
+    await ctx.runMutation(api.messages.update, {
+      messageId,
+      content,
+    });
+  } catch (error) {
+    // Revert on error
+    revertOptimisticUpdate(messageId);
+    throw error;
+  }
+}
+```
+
+**Last Write Wins (LWW):**
+```typescript
+// Update with version check
+export const updateMessage = mutation({
+  args: {
+    messageId: v.id("messages"),
+    content: v.string(),
+    version: v.number(),  // Current version from client
+  },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message) throw new Error("Message not found");
+    
+    // Check version (optimistic locking)
+    if (message.editCount !== args.version) {
+      throw new Error("Message was edited by another user");
+    }
+    
+    // Update message
+    await ctx.db.patch(args.messageId, {
+      content: args.content,
+      editedAt: Date.now(),
+      editCount: message.editCount + 1,
+      editHistory: [
+        ...(message.editHistory || []),
+        {
+          content: args.content,
+          editedAt: Date.now(),
+          editedBy: ctx.auth.getUserIdentity()?.tokenIdentifier,
+        },
+      ],
+    });
+  },
+});
+```
+
+### Presence Indicators
+
+**Track User Presence:**
+```typescript
+// Track which note user is viewing
+export const updatePresence = mutation({
+  args: {
+    noteId: v.id("notes"),
+  },
+  handler: async (ctx, args) => {
+    const userId = ctx.auth.getUserIdentity()?.tokenIdentifier;
+    if (!userId) return;
+    
+    // Update presence (Convex handles this automatically)
+    // Presence is ephemeral - no database storage needed
+  },
+});
+
+// Query active users viewing note
+export const getNotePresence = query({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, args) => {
+    // Convex presence API shows who's viewing
+    return ctx.presence.getUserPresence(args.noteId);
+  },
+});
+```
+
+### Operational Transforms (Advanced)
+
+For complex collaborative editing, consider operational transforms:
+
+```typescript
+// Example: Collaborative text editing with OT
+interface TextOperation {
+  type: 'insert' | 'delete' | 'retain';
+  content?: string;
+  length: number;
+}
+
+function transform(op1: TextOperation[], op2: TextOperation[]): TextOperation[] {
+  // Transform op1 against op2
+  // Ensures concurrent edits don't conflict
+  // Implementation depends on OT library (e.g., ot.js)
+}
+```
+
+---
+
+## Key Takeaways
+
+1. **Database Schema:** Complete schema with all tables, indexes, and relationships
+2. **Notes Table:** Optimized with indexes, pagination support, and soft delete
+3. **N-Level Nesting:** Adjacency list pattern with recursive queries or materialized path
+4. **Reminder Table:** Separate table supporting both note and item-level reminders
+5. **Sharing & Collaboration:** Granular permissions with role-based access control
+6. **Real-Time Collaboration:** Convex subscriptions with optimistic updates and conflict resolution
+
+---
+
+## References & Further Reading
+
+- **Google Keep:** https://keep.google.com/
+- **Google Keep API:** (Limited public API)
+- **Convex Documentation:** https://docs.convex.dev/
+- **PostgreSQL Recursive Queries:** https://www.postgresql.org/docs/current/queries-with.html
+
+---
+
+## Legal Disclaimer
+
+This document is for educational and research purposes only. All information is based on publicly available sources, API documentation, and analysis of application behavior. We do not copy any proprietary code, designs, or trade secrets. This analysis is legal under fair use for research and learning purposes.

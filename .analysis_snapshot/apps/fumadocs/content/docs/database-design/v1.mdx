@@ -1,0 +1,630 @@
+---
+title: Database Design V1 — Sticky Note Chat (Version 1)
+description: Comprehensive database design for the sticky note chat app with groups, permissions, restrictions, and scaling considerations
+
+tags:
+  - database
+  - design
+  - convex
+  - realtime
+  - hackathon
+---
+
+# Database Design V1 — Sticky Note Chat (Version 1)
+
+This document outlines the complete database schema for the sticky note chat app, designed to scale from simple personal notes to complex group collaboration with granular permissions, restrictions, and data management policies.
+
+## Design Principles & Inspiration
+
+Our database design is inspired by patterns from successful messaging and collaboration platforms.
+
+### Inspiration from Real-World Apps
+
+- **WhatsApp-style messaging:** Messages are the core entity, reactions stored separately, efficient querying by conversation/group, message delivery status tracking
+- **Telegram-style editing:** Edit history preserved for audit, original message content tracked, edit timestamps for transparency, message versioning support
+- **Google Keep-style todos:** Tasks embedded in any context, completion tracking with timestamps, flexible task state management, aggregation views for task lists
+
+### Features We Can Adopt from Each Platform
+
+#### From WhatsApp Architecture
+
+**Reactions & Interactions:**
+- ✅ **Separate reactions table** - One row per user-emoji-message (scales infinitely)
+- ✅ **Multiple reactions per user** - User can add multiple emojis to same message
+- ✅ **Reaction aggregation queries** - Fast queries: "who reacted with ❤️?" with indexes
+- ✅ **Reaction analytics** - Count reactions per emoji, per user, per message
+
+**Message Delivery:**
+- ✅ **Message status tracking** - Separate timestamps: sent, delivered, read (denormalized)
+- ✅ **Store-and-forward pattern** - Messages stored on server until delivered
+- ✅ **Offline queue** - Undelivered messages in memory cache
+- ✅ **Delivery receipts** - Track when messages are delivered and read
+
+**Database Patterns:**
+- ✅ **Denormalized group ID** - Include `groupId` in messages for fast queries
+- ✅ **Client-generated IDs** - For idempotency and offline support
+- ✅ **In-memory caching** - Cache hot data (recent messages, user profiles)
+- ✅ **Sharding by group** - Partition messages by `groupId` for horizontal scaling
+
+**Scaling Strategies:**
+- ✅ **Data partitioning (sharding)** - Horizontal scaling by adding shards
+- ✅ **Asynchronous writes** - Batch writes, async disk writes for low latency
+- ✅ **Write-ahead logging (WAL)** - For durability with async writes
+
+#### From Telegram Architecture
+
+**Message Editing:**
+- ✅ **Edit window (48-hour limit)** - Prevent abuse of old message editing
+- ✅ **Edit timestamp** - Track when message was last edited (`editedAt`)
+- ✅ **Edit count** - Track how many times message was edited (`editCount`)
+- ✅ **"Edited" badge** - Visual indicator that message was edited
+- ✅ **Admin override** - Admins can edit messages anytime (no time limit)
+
+**Message Deletion:**
+- ✅ **Time-limited deletion** - Can delete for everyone within 48 hours
+- ✅ **Delete for me vs delete for everyone** - Two deletion modes
+- ⚠️ **Hard delete option** - Consider hard delete after soft delete period (for privacy)
+
+**Groups & Channels:**
+- ✅ **Group types** - Distinguish between interactive groups and broadcast channels
+- ✅ **Granular admin permissions** - Per-admin permission matrix (canPostMessages, canEditMessages, etc.)
+- ✅ **Permission caching** - Cache admin permissions for performance
+- ✅ **Member limits** - Support up to 200K members (with scalability considerations)
+- ✅ **Message history visibility** - Control whether new members see past messages
+
+**Permission System:**
+- ✅ **Role-based access** - Owner, admin, member, viewer roles
+- ✅ **Permission overrides** - Per-member permission overrides
+- ✅ **Anonymous posting** - Option for admins to post anonymously (channels)
+
+#### From Google Keep & Todo Apps
+
+**Task Completion:**
+- ✅ **Timestamp-based completion** - `doneAt` timestamp instead of boolean (already implemented)
+- ✅ **Completion tracking** - Track who completed task (`completedBy`)
+- ✅ **Uncheck capability** - Can uncheck completed tasks (set `doneAt = null`)
+- ✅ **Completion analytics** - Track completion timeline and patterns
+
+**Aggregation & Statistics:**
+- ✅ **Completion rate calculation** - Percentage of tasks completed
+- ✅ **Task list views** - Aggregate pending vs completed tasks across all notes
+- ✅ **Completion timeline** - Tasks completed per day/week for analytics
+- ✅ **Active tasks view** - Recently created/modified tasks
+- ✅ **Task statistics** - Total, pending, completed counts
+
+**Organization:**
+- ✅ **Color coding** - Visual grouping of notes (sticky note colors)
+- ✅ **Pinning** - Pin important notes to top (`isPinned`)
+- ✅ **Archiving** - Archive notes without deleting (`isArchived`)
+- ⚠️ **Labels/Tags** - Consider adding labels for note categorization (future)
+
+**Task State Management:**
+- ✅ **Simple state machine** - Pending → Completed → Uncompleted (reversible)
+- ✅ **Visual feedback** - Strikethrough for completed tasks
+- ✅ **Task lifecycle** - Created, completed, uncompleted, archived, deleted
+
+**Collaboration Patterns:**
+- ✅ **Real-time collaboration** - Multiple users editing same note (Convex subscriptions)
+- ✅ **Conflict resolution** - Optimistic locking or operational transforms
+- ✅ **User presence** - Show who's viewing/editing which note
+
+---
+
+### Detailed Architecture References
+
+For in-depth analysis of how these platforms handle billions of messages and scale their systems, see:
+
+📚 **[WhatsApp Architecture Analysis](/docs/references/whatsapp-architecture)** - Deep dive into WhatsApp's database architecture, scaling patterns, and design decisions. Covers separate reactions table, denormalized group IDs, soft deletes, timestamp-based status tracking, sharding strategies, and caching patterns.
+
+📚 **[Telegram Architecture Analysis](/docs/references/telegram-architecture)** - Deep dive into Telegram's message editing system (48-hour window, edit history handling), "delete for everyone" hard deletion mechanism, groups and channels management, and granular permission structures.
+
+📚 **[Google Keep & Todo App Architecture Analysis](/docs/references/google-keep-architecture)** - Deep dive into Google Keep's checklist design, timestamp-based task completion tracking, aggregation patterns for statistics, note organization (colors, labels, pinning), and common patterns from Todoist, Any.do, and other todo applications.
+
+---
+
+## Core Schema
+
+### Users
+
+```ts
+users = {
+  id: string,                    // Convex ID
+  email?: string,                // Optional email
+  name: string,                  // Display name
+  avatarUrl?: string,            // Profile picture
+  createdAt: number,             // Convex timestamp
+  lastSeenAt?: number,           // Presence tracking
+}
+```
+
+**Notes:**
+- Minimal user profile for privacy
+- `lastSeenAt` for presence indicators
+- Can extend with OAuth providers later
+
+---
+
+### Groups (Spaces)
+
+```ts
+groups = {
+  id: string,                    // Convex ID
+  name: string,                  // Group display name
+  description?: string,          // Optional description
+  type: "group" | "channel",     // Group = interactive, Channel = broadcast
+  avatarUrl?: string,            // Group picture
+  ownerId: string,               // Creator user ID
+  createdAt: number,
+  updatedAt: number,
+  
+  // Settings
+  isPrivate: boolean,            // Private = invite only, Public = joinable
+  allowMessageHistory: boolean,  // New members see past messages?
+  messageRetentionDays?: number, // Auto-delete after N days (e.g., 1 for 24h)
+  maxMembers?: number,           // Optional member limit
+  
+  // Data management
+  messageCount: number,          // Total messages (for cleanup)
+  lastMessageAt?: number,       // Last activity timestamp
+}
+```
+
+**Use Cases:**
+- **Seller creates a group:** `ownerId` set, `isPrivate: true` by default
+- **24-hour messages:** `messageRetentionDays: 1`
+- **Public channels:** `type: "channel"`, `isPrivate: false`
+- **Free tier limits:** `maxMembers: 50`, `messageRetentionDays: 1`
+
+---
+
+### Group Members (Memberships)
+
+```ts
+groupMembers = {
+  id: string,
+  groupId: string,              // References groups.id
+  userId: string,               // References users.id
+  role: "owner" | "admin" | "member" | "viewer",
+  joinedAt: number,
+  invitedBy?: string,           // User ID who invited
+  lastReadAt?: number,          // Last message read timestamp
+  
+  // Restrictions
+  canSendMessages: boolean,     // Can create messages?
+  canCreateTodos: boolean,      // Can create tasks?
+  canReact: boolean,            // Can react to messages?
+  canEditOwnMessages: boolean,  // Can edit own messages?
+  canDeleteOwnMessages: boolean, // Can delete own messages?
+  
+  // Status
+  isBlocked: boolean,           // Blocked by admin/owner
+  isMuted: boolean,             // Muted notifications
+  blockedAt?: number,          // When blocked
+  blockedBy?: string,           // Who blocked them
+  kickedAt?: number,            // When kicked
+  kickedBy?: string,            // Who kicked them
+  
+  // Permissions override
+  permissions: string[],        // JSON array: ["create_message", "create_todo", ...]
+}
+```
+
+**Role Permissions Matrix:**
+
+| Role | Messages | Todos | React | Edit Own | Delete Own | Block | Kick | Settings |
+|------|----------|-------|-------|----------|------------|-------|------|----------|
+| owner | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| admin | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ (limited) |
+| member | ✅* | ✅* | ✅* | ✅* | ✅* | ❌ | ❌ | ❌ |
+| viewer | ❌ | ❌ | ✅* | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+*Can be restricted via `canSendMessages`, `canCreateTodos`, etc.
+
+**Granular Control Examples:**
+- **Seller restricts to messages only:** `canSendMessages: true`, `canCreateTodos: false`
+- **Todos-only group:** `canSendMessages: false`, `canCreateTodos: true`
+- **View-only channel:** `role: "viewer"`, `canReact: false`
+
+---
+
+### Notes (Chat Rooms within Groups)
+
+```ts
+notes = {
+  id: string,
+  groupId: string,              // Belongs to a group
+  title: string,                // "Cosas por hacer en la casa ❤️"
+  description?: string,
+  createdBy: string,            // User ID
+  createdAt: number,
+  updatedAt: number,
+  
+  // Settings
+  isPinned: boolean,            // Pinned to top
+  color?: string,               // Sticky note color
+  position?: { x: number, y: number }, // For draggable UI (future)
+}
+```
+
+**Notes:**
+- A group can have multiple notes
+- Notes are like "chat rooms" or "sticky notes"
+- Each note contains its own message thread
+
+---
+
+### Messages
+
+```ts
+messages = {
+  id: string,
+  noteId: string,              // References notes.id
+  groupId: string,              // Denormalized for efficient queries
+  authorId: string,             // References users.id
+  
+  // Content
+  content: string,              // Message text
+  type: "text" | "todo",        // Message or task?
+  
+  // Task state (if type === "todo")
+  doneAt?: number,              // Completion timestamp (null = pending)
+  completedBy?: string,         // User who completed (can be different from author)
+  
+  // Metadata
+  createdAt: number,
+  updatedAt: number,
+  editedAt?: number,            // When last edited
+  editCount: number,            // How many times edited (Telegram-style)
+  deletedAt?: number,           // Soft delete
+  
+  // Versioning (for edit history)
+  originalContent?: string,     // First version (Telegram-style)
+  editHistory?: Array<{         // Edit history array
+    content: string,
+    editedAt: number,
+    editedBy: string,
+  }>,
+}
+```
+
+**Design Decisions:**
+
+1. **`doneAt` instead of `done: boolean`:**
+   - Tracks **when** completed (more useful than just boolean)
+   - `null` = pending, `number` = done
+   - Enables completion timeline analytics
+
+2. **Edit History:**
+   - Telegram-style: show "edited" badge
+   - Optional full history in `editHistory` array
+   - `originalContent` for quick access to first version
+
+3. **Soft Delete:**
+   - `deletedAt` timestamp instead of hard delete
+   - Enables restore/audit
+   - Messages with `deletedAt` filtered from queries
+
+4. **Denormalized `groupId`:**
+   - Faster queries: "get all messages in group"
+   - Trade-off: must update if note moves groups (rare)
+
+---
+
+### Reactions
+
+```ts
+reactions = {
+  id: string,
+  messageId: string,            // References messages.id
+  userId: string,               // Who reacted
+  emoji: string,                // "❤️", "👍", "🔥", etc.
+  createdAt: number,
+  
+  // Optional: reaction grouping
+  groupId?: string,             // For aggregating reactions
+}
+```
+
+**Design Decisions:**
+
+1. **Separate table (like WhatsApp):**
+   - One row per user-emoji-message combination
+   - Efficient: "who reacted with ❤️?"
+   - Easy to query: "all reactions to message X"
+
+2. **Multiple reactions per user:**
+   - User can add ❤️, 👍, 🔥 to same message
+   - Remove reaction = delete row
+   - Count reactions: `SELECT COUNT(*) WHERE messageId = X AND emoji = '❤️'`
+
+3. **No `reactions: string[]` in messages:**
+   - Avoids array size limits
+   - Better query performance
+   - Scales to millions of reactions
+
+---
+
+### Message Retention (Cleanup)
+
+```ts
+messageRetentionLogs = {
+  id: string,
+  groupId: string,
+  deletedCount: number,         // How many messages deleted
+  deletedAt: number,            // When cleanup ran
+  retentionDays: number,        // Policy applied
+  reason: "automatic" | "manual" | "quota_exceeded",
+}
+```
+
+**Notes:**
+- Audit log for data cleanup
+- Helps with compliance/GDPR
+- Can track storage savings
+
+---
+
+### Blocked Users (Cross-Group)
+
+```ts
+blockedUsers = {
+  id: string,
+  blockerId: string,            // User who blocked
+  blockedId: string,            // User who is blocked
+  createdAt: number,
+  
+  // Scope
+  scope: "global" | "group",    // Global = all groups, Group = specific group
+  groupId?: string,             // If scope === "group"
+}
+```
+
+**Use Cases:**
+- **Global block:** User A blocks User B everywhere
+- **Group-specific block:** Admin blocks User B in Group X only
+- **Privacy:** Blocked users can't see your messages/profile
+
+---
+
+### Presence (Real-time)
+
+```ts
+presence = {
+  userId: string,
+  groupId: string,
+  noteId?: string,              // Which note they're viewing
+  lastSeenAt: number,           // Last activity timestamp
+  status: "online" | "away" | "offline",
+  cursor?: { x: number, y: number }, // For collaborative cursors (future)
+}
+```
+
+**Notes:**
+- Ephemeral data (Convex presence API)
+- No database storage needed
+- Used for "who's online" indicators
+
+---
+
+## Query Patterns
+
+### Get messages for a note (with reactions)
+
+```ts
+// 1. Get messages
+const messages = await db
+  .query("messages")
+  .withIndex("by_noteId", (q) => q.eq("noteId", noteId))
+  .filter((q) => q.eq(q.field("deletedAt"), undefined))
+  .order("desc")
+  .take(50);
+
+// 2. Get reactions for these messages
+const messageIds = messages.map(m => m.id);
+const reactions = await db
+  .query("reactions")
+  .withIndex("by_messageId", (q) => q.in("messageId", messageIds))
+  .collect();
+
+// 3. Group reactions by messageId
+const reactionsByMessage = groupBy(reactions, "messageId");
+```
+
+### Get all tasks in a group
+
+```ts
+const tasks = await db
+  .query("messages")
+  .withIndex("by_groupId", (q) => q.eq("groupId", groupId))
+  .filter((q) => 
+    q.and(
+      q.eq(q.field("type"), "todo"),
+      q.eq(q.field("deletedAt"), undefined)
+    )
+  )
+  .collect();
+
+// Separate pending vs done
+const pending = tasks.filter(t => !t.doneAt);
+const completed = tasks.filter(t => t.doneAt);
+```
+
+### Check user permissions
+
+```ts
+const membership = await db
+  .query("groupMembers")
+  .withIndex("by_groupId_userId", (q) => 
+    q.eq("groupId", groupId).eq("userId", userId)
+  )
+  .first();
+
+if (!membership || membership.isBlocked || membership.kickedAt) {
+  throw new Error("Access denied");
+}
+
+if (!membership.canSendMessages && messageType === "text") {
+  throw new Error("Cannot send messages");
+}
+
+if (!membership.canCreateTodos && messageType === "todo") {
+  throw new Error("Cannot create todos");
+}
+```
+
+### Message retention cleanup (cron job)
+
+```ts
+// Find groups with retention policy
+const groups = await db
+  .query("groups")
+  .filter((q) => q.neq(q.field("messageRetentionDays"), undefined))
+  .collect();
+
+for (const group of groups) {
+  const cutoff = Date.now() - (group.messageRetentionDays * 24 * 60 * 60 * 1000);
+  
+  const oldMessages = await db
+    .query("messages")
+    .withIndex("by_groupId", (q) => q.eq("groupId", group.id))
+    .filter((q) => q.lt(q.field("createdAt"), cutoff))
+    .collect();
+  
+  // Soft delete or hard delete based on policy
+  for (const msg of oldMessages) {
+    await db.patch(msg.id, { deletedAt: Date.now() });
+  }
+  
+  // Log cleanup
+  await db.insert("messageRetentionLogs", {
+    groupId: group.id,
+    deletedCount: oldMessages.length,
+    deletedAt: Date.now(),
+    retentionDays: group.messageRetentionDays,
+    reason: "automatic",
+  });
+}
+```
+
+---
+
+## Indexes (Convex)
+
+```ts
+// Messages
+index("messages", "by_noteId", ["noteId", "createdAt"]);
+index("messages", "by_groupId", ["groupId", "createdAt"]);
+index("messages", "by_authorId", ["authorId", "createdAt"]);
+index("messages", "by_type", ["groupId", "type", "createdAt"]); // For task queries
+
+// Reactions
+index("reactions", "by_messageId", ["messageId", "createdAt"]);
+index("reactions", "by_userId", ["userId", "createdAt"]);
+
+// Group Members
+index("groupMembers", "by_groupId", ["groupId", "joinedAt"]);
+index("groupMembers", "by_userId", ["userId", "joinedAt"]);
+index("groupMembers", "by_groupId_userId", ["groupId", "userId"]); // Unique lookup
+
+// Notes
+index("notes", "by_groupId", ["groupId", "createdAt"]);
+index("notes", "by_createdBy", ["createdBy", "createdAt"]);
+
+// Blocked Users
+index("blockedUsers", "by_blockerId", ["blockerId"]);
+index("blockedUsers", "by_blockedId", ["blockedId"]);
+```
+
+---
+
+## Scaling Considerations
+
+### 1. Message Retention
+- **24-hour messages:** `messageRetentionDays: 1` auto-deletes old messages
+- **Free tier:** Limited retention, paid = unlimited
+- **Archival:** Move deleted messages to cold storage (S3) instead of deleting
+
+### 2. Group Size Limits
+- **Free tier:** `maxMembers: 50`
+- **Paid tier:** `maxMembers: 1000` or unlimited
+- **Soft limit:** Warn at 80% capacity
+
+### 3. Message Pagination
+- Always paginate: `.take(50)` for recent messages
+- Use cursors for infinite scroll
+- Load older messages on demand
+
+### 4. Reaction Aggregation
+- Cache reaction counts in `messages` table (denormalized)
+- Update counts async via Convex actions
+- Trade-off: slight delay vs query performance
+
+### 5. Permission Checks
+- Cache `groupMembers` lookup per request
+- Use Convex middleware for auth checks
+- Fail fast: check permissions before expensive queries
+
+### 6. Soft Deletes
+- Periodic cleanup job to hard-delete old soft-deletes
+- Keep `deletedAt < 30 days` for restore
+- Archive older deletes to cold storage
+
+---
+
+## Migration Path
+
+### Phase 1: Core (MVP)
+- `users`, `groups`, `groupMembers`, `notes`, `messages`, `reactions`
+- Basic permissions: `canSendMessages`, `canCreateTodos`
+- No retention, no blocking
+
+### Phase 2: Permissions & Restrictions
+- Add `blockedUsers` table
+- Add `kickedAt`, `blockedAt` to `groupMembers`
+- Implement permission checks in mutations
+
+### Phase 3: Data Management
+- Add `messageRetentionDays` to groups
+- Implement cleanup cron job
+- Add `messageRetentionLogs` for audit
+
+### Phase 4: Advanced Features
+- Edit history tracking
+- Message versioning
+- Presence indicators
+- Analytics tables
+
+---
+
+## Security Considerations
+
+1. **Permission Checks:**
+   - Always validate permissions server-side (Convex mutations)
+   - Never trust client-side checks
+   - Use Convex auth context for user identity
+
+2. **Data Privacy:**
+   - Soft deletes for GDPR compliance
+   - Message retention for data minimization
+   - Blocked users can't access blocked content
+
+3. **Rate Limiting:**
+   - Limit messages per user per group (e.g., 100/hour)
+   - Limit reactions per message (e.g., 10 per user)
+   - Prevent spam/abuse
+
+4. **Content Moderation:**
+   - Flag inappropriate content
+   - Allow admins to delete messages
+   - Report system for abuse
+
+---
+
+## Future Enhancements
+
+- **Message threading:** Add `parentMessageId` to `messages`
+- **File attachments:** Separate `attachments` table
+- **Mentions:** Parse `@username` and store in `mentions` table
+- **Search:** Full-text search index on `messages.content`
+- **Analytics:** `messageAnalytics` table for usage metrics
+- **Bots:** `botId` field in `groupMembers` for automated accounts

@@ -1,0 +1,28 @@
+{
+	"name": "@tanstack-convex-hackaton/backend",
+	"version": "1.0.0",
+	"scripts": {
+		"dev": "convex dev",
+		"dev:setup": "convex dev --configure --until-success"
+	},
+	"author": "",
+	"license": "ISC",
+	"description": "",
+	"devDependencies": {
+		"@types/node": "^24.3.0",
+		"typescript": "catalog:"
+	},
+	"dependencies": {
+		"@convex-dev/better-auth": "catalog:",
+		"@convex-dev/resend": "^0.1.13",
+		"@tanstack-convex-hackaton/domain": "workspace:*",
+		"@tanstack-convex-hackaton/email": "workspace:*",
+		"@useautumn/convex": "^0.0.15",
+		"autumn-js": "^0.1.47",
+		"better-auth": "catalog:",
+		"convex": "catalog:",
+		"resend": "^4.7.0",
+		"tsx": "^4.20.6",
+		"zod": "catalog:"
+	}
+}
