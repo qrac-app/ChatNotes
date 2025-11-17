@@ -1,0 +1,102 @@
+# .github/workflows/validate-env.yml
+name: Validate Environment Variables
+
+on:
+  pull_request:
+    branches:
+      - production
+  workflow_dispatch: # Permite ejecución manual
+
+jobs:
+  validate-env:
+    name: Validate Environment Variables
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate Frontend Environment Variables
+        working-directory: apps/web
+        env:
+          # Frontend variables (usando valores de ejemplo para validar el schema)
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
+          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL }}
+          ALCHEMY_PASSWORD: ${{ vars.ALCHEMY_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+        run: |
+          echo "🔍 Validating frontend environment variables..."
+          npx tsx -e "import('./config/env.ts').then(() => console.log('✅ Frontend env validation passed'))"
+
+      - name: Validate Backend Environment Variables
+        working-directory: packages/backend
+        env:
+          # Backend variables
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CONVEX_SITE_URL: ${{ secrets.CONVEX_SITE_URL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          echo "🔍 Validating backend environment variables..."
+          npx tsx -e "import('./convex/env.ts').then(() => console.log('✅ Backend env validation passed'))"
+
+
+      - name: Validate Environment Variables
+        env:
+          # Frontend variables
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
+          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL }}
+          ALCHEMY_PASSWORD: ${{ vars.ALCHEMY_PASSWORD }}
+          ENVIRONMENT: ${{ github.base_ref == 'production' && 'production' || 'development' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # Backend variables
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CONVEX_SITE_URL: ${{ secrets.CONVEX_SITE_URL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          # Pipeline variables
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          echo "🔍 Running environment variables validation script..."
+          npx tsx scripts/validate-env.ts
+
+        if: github.base_ref == 'production'
+        env:
+          ENVIRONMENT: production
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
+          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL }}
+          ALCHEMY_PASSWORD: ${{ vars.ALCHEMY_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+        run: |
+          echo "🔍 Validating production environment variables..."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$ALCHEMY_PASSWORD" ]; then
+            echo "❌ Production requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and ALCHEMY_PASSWORD"
+            exit 1
+          fi
+          echo "✅ Production environment variables validated"

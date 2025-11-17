@@ -18,7 +18,8 @@
 		"dev:setup": "turbo -F @tanstack-convex-hackaton/backend dev:setup"
 	},
 	"dependencies": {
-		"dotenv": "^17.2.2"
+		"dotenv": "^17.2.2",
+		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"turbo": "^2.5.4",
