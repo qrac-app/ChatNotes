@@ -1,5 +1,8 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { action, mutation, query } from "./_generated/server";
+
+const CHANNEL_FEATURE_ID = "max_channels_for_users";
 
 /**
  * Invite a member to a channel by username (admin/owner only)
@@ -85,18 +88,29 @@ export const inviteMember = mutation({
 
 /**
  * Accept an invitation to join a channel
+ * This is an action because it needs to call Autumn's check which uses fetch()
  */
-export const acceptInvitation = mutation({
+export const acceptInvitation = action({
 	args: {
 		invitationId: v.id("memberInvitations"),
 	},
-	handler: async (ctx, args) => {
+	handler: async (
+		ctx,
+		args,
+	): Promise<{ success: boolean; message?: string }> => {
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) {
 			throw new Error("Not authenticated");
 		}
 
-		const invitation = await ctx.db.get(args.invitationId);
+		type InvitationType = { invitedUserId: string; status: string } | null;
+		const invitation = (await ctx.runQuery(
+			internal.memberInvitationsInternal.getInvitation,
+			{
+				invitationId: args.invitationId,
+			},
+		)) as InvitationType;
+
 		if (!invitation) {
 			throw new Error("Invitation not found");
 		}
@@ -109,38 +123,28 @@ export const acceptInvitation = mutation({
 			throw new Error("Invitation has already been processed");
 		}
 
-		// Check if user is already a member (edge case)
-		const existingMembership = await ctx.db
-			.query("channelMembers")
-			.withIndex("by_channelId_userId", (q) =>
-				q.eq("channelId", invitation.channelId).eq("userId", identity.subject),
-			)
-			.first();
+		// Check channel limit using Autumn action
+		const checkResult = await ctx.runAction(
+			internal.autumnActions.checkFeature,
+			{
+				featureId: CHANNEL_FEATURE_ID,
+			},
+		);
 
-		if (existingMembership) {
-			// Update invitation status but don't add duplicate membership
-			await ctx.db.patch(args.invitationId, {
-				status: "accepted",
-				respondedAt: Date.now(),
-			});
-			return { success: true, message: "Already a member" };
+		if (!checkResult.allowed && !checkResult.unlimited) {
+			throw new Error(
+				"Channel limit reached. Upgrade to Pro to accept unlimited channel invitations.",
+			);
 		}
 
-		// Add user to channel members
-		await ctx.db.insert("channelMembers", {
-			channelId: invitation.channelId,
-			userId: identity.subject,
-			role: "member",
-			joinedAt: Date.now(),
-		});
-
-		// Update invitation status
-		await ctx.db.patch(args.invitationId, {
-			status: "accepted",
-			respondedAt: Date.now(),
-		});
-
-		return { success: true };
+		// Accept invitation using internal mutation
+		return await ctx.runMutation(
+			internal.memberInvitationsInternal.acceptInvitationInternal,
+			{
+				invitationId: args.invitationId,
+				userId: identity.subject,
+			},
+		);
 	},
 });
 

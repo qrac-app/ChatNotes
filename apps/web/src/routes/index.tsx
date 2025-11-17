@@ -5,13 +5,16 @@ import {
 	Authenticated,
 	AuthLoading,
 	Unauthenticated,
-	useMutation,
+	useAction,
 	useQuery,
 } from "convex/react";
 import { useEffect, useState } from "react";
 import { ChannelChat } from "@/components/channel-chat";
 import { ChannelsSidebar } from "@/components/channels-sidebar";
+import { CustomPricingTable } from "@/components/custom-pricing-table";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { UpgradeToProModal } from "@/components/upgrade-to-pro-modal";
+import { useChannelLimit } from "@/hooks/use-channel-limit";
 
 export const Route = createFileRoute("/")({
 	component: HomeComponent,
@@ -21,7 +24,7 @@ function HomeComponent() {
 	const navigate = useNavigate();
 	const [selectedChannelId, setSelectedChannelId] =
 		useState<Id<"groups"> | null>(null);
-	const createGroup = useMutation(api.groups.create);
+	const createGroup = useAction(api.groups.create);
 	const currentProfile = useQuery(api.profiles.getCurrentProfile);
 
 	// Cleanup pointer-events when component unmounts (navigating away from "/")
@@ -60,22 +63,39 @@ function HomeComponent() {
 		}
 	}, [currentProfile, navigate]);
 
+	const channelLimit = useChannelLimit();
+	const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+
 	const handleCreateChannel = async (data: {
 		name: string;
 		description?: string;
 	}) => {
+		// Check channel limit before creating
+		if (!channelLimit.canCreate && !channelLimit.isLoading) {
+			setIsUpgradeModalOpen(true);
+			return;
+		}
+
 		try {
-			const newGroup = await createGroup({
+			const result = await createGroup({
 				name: data.name,
 				description: data.description,
 				type: "group",
 			});
 			// Select the new channel
-			if (newGroup) {
-				setSelectedChannelId(newGroup._id);
+			if (result?._id) {
+				setSelectedChannelId(result._id);
 			}
 		} catch (error) {
 			console.error("Failed to create channel:", error);
+			// If error is about channel limit, show upgrade modal
+			if (
+				error instanceof Error &&
+				error.message.includes("Channel limit reached")
+			) {
+				setIsUpgradeModalOpen(true);
+				return; // Don't re-throw the error, just show the modal
+			}
 			throw error;
 		}
 	};
@@ -124,6 +144,11 @@ function HomeComponent() {
 						onCreateChannel={handleCreateChannel}
 					/>
 				</SidebarProvider>
+				<UpgradeToProModal
+					isOpen={isUpgradeModalOpen}
+					onClose={() => setIsUpgradeModalOpen(false)}
+					message="You've reached the maximum number of channels (5) allowed on the free plan. Upgrade to Pro to create unlimited channels and unlock more features."
+				/>
 			</Authenticated>
 			<Unauthenticated>
 				<UnauthenticatedRedirect />
@@ -167,13 +192,18 @@ function MainContent({
 					) : (
 						// Empty state - hidden on mobile, shown on desktop
 						<div className="hidden h-full items-center justify-center md:flex">
-							<div className="text-center">
-								<h2 className="mb-2 font-semibold text-foreground text-xl">
-									Select a channel
-								</h2>
-								<p className="text-muted-foreground">
-									Choose a channel from the sidebar to start chatting
-								</p>
+							<div className="flex w-full max-w-4xl flex-col items-center gap-8 px-4">
+								<div className="text-center">
+									<h2 className="mb-2 font-semibold text-foreground text-xl">
+										Select a channel
+									</h2>
+									<p className="text-muted-foreground">
+										Choose a channel from the sidebar to start chatting
+									</p>
+								</div>
+								<div className="w-full">
+									<CustomPricingTable />
+								</div>
 							</div>
 						</div>
 					)}

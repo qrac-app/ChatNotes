@@ -18,6 +18,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getCookie, getRequest } from "@tanstack/react-start/server";
 import { createAuth } from "@tanstack-convex-hackaton/backend/convex/auth";
 import type { ConvexReactClient } from "convex/react";
+import { AutumnWrapper } from "@/components/autumn-wrapper";
 import Loader from "@/components/loader";
 import { Toaster } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth-client";
@@ -76,23 +77,25 @@ function RootDocument() {
 	const isFetching = useRouterState({ select: (s) => s.isLoading });
 	const context = useRouteContext({ from: Route.id });
 	return (
-		<ConvexBetterAuthProvider
-			client={context.convexClient}
-			authClient={authClient}
-		>
-			<html lang="en" className="dark" suppressHydrationWarning>
-				<head>
-					<HeadContent />
-				</head>
-				<body suppressHydrationWarning>
-					<div className="h-svh" suppressHydrationWarning>
-						{isFetching ? <Loader /> : <Outlet />}
-					</div>
-					<Toaster richColors />
-					<TanStackRouterDevtools position="bottom-left" />
-					<Scripts />
-				</body>
-			</html>
-		</ConvexBetterAuthProvider>
+		<AutumnWrapper>
+			<ConvexBetterAuthProvider
+				client={context.convexClient}
+				authClient={authClient}
+			>
+				<html lang="en" className="dark" suppressHydrationWarning>
+					<head>
+						<HeadContent />
+					</head>
+					<body suppressHydrationWarning>
+						<div className="h-svh" suppressHydrationWarning>
+							{isFetching ? <Loader /> : <Outlet />}
+						</div>
+						<Toaster richColors />
+						<TanStackRouterDevtools position="bottom-left" />
+						<Scripts />
+					</body>
+				</html>
+			</ConvexBetterAuthProvider>
+		</AutumnWrapper>
 	);
 }

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import type { Id } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
 	Copy,
 	Crown,
@@ -71,7 +71,7 @@ export function ChannelSidebar({
 	const regenerateJoinCode = useMutation(api.groups.regenerateJoinCode);
 	const removeMember = useMutation(api.channelMembers.removeMember);
 	const updateMemberRole = useMutation(api.channelMembers.updateMemberRole);
-	const deleteChannel = useMutation(api.groups.deleteChannel);
+	const deleteChannel = useAction(api.groups.deleteChannel);
 	const navigate = useNavigate();
 
 	const [isEditingSettings, setIsEditingSettings] = useState(false);

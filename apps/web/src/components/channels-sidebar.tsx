@@ -4,6 +4,7 @@ import type {
 	Doc,
 	Id,
 } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
+import { CheckoutDialog, useCustomer } from "autumn-js/react";
 import { useQuery } from "convex/react";
 import {
 	ChevronsUpDown,
@@ -38,7 +39,9 @@ import {
 	SidebarMenuItem,
 	useSidebar,
 } from "@/components/ui/sidebar";
+import { UpgradeToProModal } from "@/components/upgrade-to-pro-modal";
 import UserMenu from "@/components/user-menu";
+import { useChannelLimit } from "@/hooks/use-channel-limit";
 import { authClient } from "@/lib/auth-client";
 import { cn, getInitials } from "@/lib/utils";
 
@@ -56,10 +59,13 @@ export function ChannelsSidebar({
 	onChannelSelect,
 	onCreateChannel,
 }: ChannelsSidebarProps) {
+	const { customer, track, check, checkout } = useCustomer();
+	const channelLimit = useChannelLimit();
 	const navigate = useNavigate();
 	const [searchQuery, setSearchQuery] = useState("");
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 	const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+	const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 	const groups = useQuery(api.groups.list);
 	const pendingRequestsCount = useQuery(api.joinRequests.listMyPendingRequests);
 	const user = useQuery(api.auth.getCurrentUser);
@@ -93,11 +99,26 @@ export function ChannelsSidebar({
 		name: string;
 		description?: string;
 	}) => {
+		// // Check channel limit before creating
+		if (!channelLimit.canCreate && !channelLimit.isLoading) {
+			setIsCreateModalOpen(false);
+			setIsUpgradeModalOpen(true);
+			return;
+		}
+
 		try {
 			await onCreateChannel(data);
 			setIsCreateModalOpen(false);
 		} catch (error) {
 			console.error("Failed to create channel:", error);
+			// If error is about channel limit, show upgrade modal
+			if (
+				error instanceof Error &&
+				error.message.includes("Channel limit reached")
+			) {
+				setIsCreateModalOpen(false);
+				setIsUpgradeModalOpen(true);
+			}
 		}
 	};
 
@@ -247,6 +268,19 @@ export function ChannelsSidebar({
 							</div>
 						</div>
 					)}
+
+					<Button
+						type="button"
+						onClick={() =>
+							checkout({
+								productId: "chat_notes",
+								dialog: CheckoutDialog,
+							})
+						}
+						className="mr-4 ml-4"
+					>
+						🚀 Upgrade to Pro
+					</Button>
 				</SidebarContent>
 
 				<SidebarFooter
@@ -403,6 +437,13 @@ export function ChannelsSidebar({
 				isOpen={isCreateModalOpen}
 				onClose={() => setIsCreateModalOpen(false)}
 				onSuccess={handleCreateChannelSuccess}
+			/>
+
+			{/* Upgrade to Pro Modal */}
+			<UpgradeToProModal
+				isOpen={isUpgradeModalOpen}
+				onClose={() => setIsUpgradeModalOpen(false)}
+				message="You've reached the maximum number of channels (5) allowed on the free plan. Upgrade to Pro to create unlimited channels and unlock more features."
 			/>
 		</>
 	);

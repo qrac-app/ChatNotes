@@ -1,5 +1,9 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { action, mutation, query } from "./_generated/server";
+
+const CHANNEL_FEATURE_ID = "max_channels_for_users";
 
 /**
  * Generate a unique 8-character alphanumeric code (A-Z, 0-9)
@@ -100,66 +104,64 @@ export const getByOwner = query({
 
 /**
  * Create a new group/channel
+ * This is an action because it needs to call Autumn's check which uses fetch()
  */
-export const create = mutation({
+export const create = action({
 	args: {
 		name: v.string(),
 		description: v.optional(v.string()),
 		type: v.optional(v.union(v.literal("group"), v.literal("channel"))),
 		isPrivate: v.optional(v.boolean()),
 	},
-	handler: async (ctx, args) => {
+	handler: async (ctx, args): Promise<{ _id: Id<"groups"> }> => {
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) {
 			throw new Error("Not authenticated");
 		}
 
-		// Generate a unique join code
-		let joinCode = generateJoinCode();
-		let attempts = 0;
-		const maxAttempts = 10;
+		// Check channel limit using Autumn action
+		const checkResult = await ctx.runAction(
+			internal.autumnActions.checkFeature,
+			{
+				featureId: CHANNEL_FEATURE_ID,
+			},
+		);
+		console.log("checkResult", checkResult);
 
-		while (attempts < maxAttempts) {
-			const existing = await ctx.db
-				.query("groups")
-				.withIndex("by_joinCode", (q) => q.eq("joinCode", joinCode))
-				.first();
-
-			if (!existing) {
-				break;
-			}
-
-			joinCode = generateJoinCode();
-			attempts++;
+		if (!checkResult.allowed && !checkResult.unlimited) {
+			throw new Error(
+				"Channel limit reached. Upgrade to Pro to create unlimited channels.",
+			);
 		}
 
-		if (attempts === maxAttempts) {
-			throw new Error("Failed to generate unique join code. Please try again.");
+		// Create the channel using internal mutation
+		const newChannel = await ctx.runMutation(
+			internal.groupsInternal.createInternal,
+			{
+				name: args.name,
+				description: args.description,
+				type: args.type,
+				isPrivate: args.isPrivate,
+				ownerId: identity.subject,
+			},
+		);
+
+		// Track the usage in Autumn to decrement credits
+		try {
+			await ctx.runAction(internal.autumnActions.trackFeatureUsage, {
+				featureId: CHANNEL_FEATURE_ID,
+				value: 1,
+			});
+		} catch (error) {
+			console.error("Error tracking feature usage in Autumn:", error);
+			// Don't fail the channel creation if tracking fails
 		}
 
-		const now = Date.now();
-		const groupId = await ctx.db.insert("groups", {
-			name: args.name,
-			description: args.description,
-			type: args.type ?? "group",
-			ownerId: identity.subject,
-			joinCode,
-			createdAt: now,
-			updatedAt: now,
-			isPrivate: args.isPrivate ?? true,
-			allowMessageHistory: true,
-			messageCount: 0,
-		});
+		if (!newChannel) {
+			throw new Error("Failed to create channel");
+		}
 
-		// Add creator as owner member
-		await ctx.db.insert("channelMembers", {
-			channelId: groupId,
-			userId: identity.subject,
-			role: "owner",
-			joinedAt: now,
-		});
-
-		return await ctx.db.get(groupId);
+		return { _id: newChannel._id };
 	},
 });
 
@@ -287,18 +289,23 @@ export const regenerateJoinCode = mutation({
 /**
  * Delete a channel (soft delete - owner only)
  * Messages are not deleted, they will be cleaned up later
+ * This is an action because it needs to refund Autumn credits
  */
-export const deleteChannel = mutation({
+export const deleteChannel = action({
 	args: {
 		groupId: v.id("groups"),
 	},
-	handler: async (ctx, args) => {
+	handler: async (ctx, args): Promise<{ success: boolean }> => {
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) {
 			throw new Error("Not authenticated");
 		}
 
-		const group = await ctx.db.get(args.groupId);
+		// Get group through a query since we're in an action
+		const group = await ctx.runQuery(internal.groupsInternal.getGroup, {
+			groupId: args.groupId,
+		});
+
 		if (!group) {
 			throw new Error("Channel not found");
 		}
@@ -313,13 +320,21 @@ export const deleteChannel = mutation({
 			throw new Error("Channel is already deleted");
 		}
 
-		// Soft delete: set deletedAt timestamp
-		// Messages are not deleted - they will be cleaned up later
-		const now = Date.now();
-		await ctx.db.patch(args.groupId, {
-			deletedAt: now,
-			updatedAt: now,
+		// Soft delete using internal mutation
+		await ctx.runMutation(internal.groupsInternal.deleteChannelInternal, {
+			groupId: args.groupId,
 		});
+
+		// Cancel the usage in Autumn to refund credits
+		try {
+			await ctx.runAction(internal.autumnActions.cancelFeatureUsage, {
+				featureId: CHANNEL_FEATURE_ID,
+				value: 1,
+			});
+		} catch (error) {
+			console.error("Error canceling feature usage in Autumn:", error);
+			// Don't fail the channel deletion if canceling fails
+		}
 
 		return { success: true };
 	},

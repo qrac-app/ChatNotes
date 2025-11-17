@@ -2,6 +2,7 @@ import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useChannelLimit } from "@/hooks/use-channel-limit";
 import { JoinChannelForm } from "./join-channel-form";
 import { Button } from "./ui/button";
 import {
@@ -12,6 +13,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "./ui/dialog";
+import { UpgradeToProModal } from "./upgrade-to-pro-modal";
 
 interface JoinChannelDialogProps {
 	isOpen: boolean;
@@ -26,11 +28,19 @@ export function JoinChannelDialog({
 }: JoinChannelDialogProps) {
 	const [joinCode, setJoinCode] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 	const requestToJoin = useMutation(api.joinRequests.requestToJoin);
+	const channelLimit = useChannelLimit();
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!joinCode.trim()) return;
+
+		// Check channel limit before sending request
+		if (!channelLimit.canCreate && !channelLimit.isLoading) {
+			setIsUpgradeModalOpen(true);
+			return;
+		}
 
 		setIsSubmitting(true);
 
@@ -64,6 +74,8 @@ export function JoinChannelDialog({
 					setJoinCode("");
 					onClose();
 					onSuccess?.();
+				} else if (error.message.includes("channel limit")) {
+					setIsUpgradeModalOpen(true);
 				} else {
 					toast.error(error.message);
 				}
@@ -76,40 +88,47 @@ export function JoinChannelDialog({
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={onClose}>
-			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle>Join Channel</DialogTitle>
-					<DialogDescription>
-						Enter the 8-character channel code to request access
-					</DialogDescription>
-				</DialogHeader>
+		<>
+			<Dialog open={isOpen} onOpenChange={onClose}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Join Channel</DialogTitle>
+						<DialogDescription>
+							Enter the 8-character channel code to request access
+						</DialogDescription>
+					</DialogHeader>
 
-				<JoinChannelForm
-					joinCode={joinCode}
-					setJoinCode={setJoinCode}
-					isSubmitting={isSubmitting}
-					onSubmit={handleSubmit}
-				/>
+					<JoinChannelForm
+						joinCode={joinCode}
+						setJoinCode={setJoinCode}
+						isSubmitting={isSubmitting}
+						onSubmit={handleSubmit}
+					/>
 
-				<DialogFooter>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={onClose}
-						disabled={isSubmitting}
-					>
-						Cancel
-					</Button>
-					<Button
-						type="submit"
-						form="join-channel-form"
-						disabled={joinCode.trim().length !== 8 || isSubmitting}
-					>
-						{isSubmitting ? "Sending..." : "Request to Join"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={onClose}
+							disabled={isSubmitting}
+						>
+							Cancel
+						</Button>
+						<Button
+							type="submit"
+							form="join-channel-form"
+							disabled={joinCode.trim().length !== 8 || isSubmitting}
+						>
+							{isSubmitting ? "Sending..." : "Request to Join"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+			<UpgradeToProModal
+				isOpen={isUpgradeModalOpen}
+				onClose={() => setIsUpgradeModalOpen(false)}
+				message="You've reached the maximum number of channels (5) allowed on the free plan. Upgrade to Pro to join unlimited channels and unlock more features."
+			/>
+		</>
 	);
 }
