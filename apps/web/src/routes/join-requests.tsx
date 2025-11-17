@@ -51,7 +51,7 @@ function JoinRequestsPage() {
 
 function JoinRequestsContent() {
 	const pendingRequests = useQuery(api.joinRequests.listMyPendingRequests);
-	const approveRequest = useMutation(api.joinRequests.approveRequest);
+	const approveRequest = useAction(api.joinRequests.approveRequest);
 	const rejectRequest = useMutation(api.joinRequests.rejectRequest);
 	const [processingId, setProcessingId] = useState<string | null>(null);
 

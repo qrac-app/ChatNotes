@@ -1,6 +1,6 @@
 import { api } from "@tanstack-convex-hackaton/backend/convex/_generated/api";
 import type { Id } from "@tanstack-convex-hackaton/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { Check, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ export function JoinRequestsList({ channelId }: JoinRequestsListProps) {
 	const pendingRequests = useQuery(api.joinRequests.listPendingByChannel, {
 		channelId,
 	});
-	const approveRequest = useMutation(api.joinRequests.approveRequest);
+	const approveRequest = useAction(api.joinRequests.approveRequest);
 	const rejectRequest = useMutation(api.joinRequests.rejectRequest);
 	const [processingId, setProcessingId] = useState<string | null>(null);
 

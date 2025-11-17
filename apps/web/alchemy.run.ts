@@ -21,6 +21,8 @@ export const web = await TanStackStart("web", {
 	bindings: {
 		VITE_CONVEX_URL: alchemy.secret(env.VITE_CONVEX_URL),
 		VITE_CONVEX_SITE_URL: alchemy.secret(env.VITE_CONVEX_SITE_URL),
+		VITE_SENTRY_DSN: env.VITE_SENTRY_DSN,
+		SENTRY_DSN: env.SENTRY_DSN,
 	},
 	dev: {
 		command: "pnpm run dev",

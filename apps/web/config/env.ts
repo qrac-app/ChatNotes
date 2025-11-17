@@ -8,6 +8,8 @@ export const envSchema = z
 		ENVIRONMENT: z.enum(["development", "production"]).default("development"),
 		CLOUDFLARE_API_TOKEN: z.string().optional(),
 		CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+		VITE_SENTRY_DSN: z.url(),
+		SENTRY_DSN: z.url(),
 	})
 	.refine(
 		(data) => {

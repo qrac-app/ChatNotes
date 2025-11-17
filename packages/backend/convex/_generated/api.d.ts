@@ -9,13 +9,18 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as autumn from "../autumn.js";
+import type * as autumnActions from "../autumnActions.js";
 import type * as channelMembers from "../channelMembers.js";
 import type * as env from "../env.js";
 import type * as groups from "../groups.js";
+import type * as groupsInternal from "../groupsInternal.js";
 import type * as healthCheck from "../healthCheck.js";
 import type * as http from "../http.js";
 import type * as joinRequests from "../joinRequests.js";
+import type * as joinRequestsInternal from "../joinRequestsInternal.js";
 import type * as memberInvitations from "../memberInvitations.js";
+import type * as memberInvitationsInternal from "../memberInvitationsInternal.js";
 import type * as messages from "../messages.js";
 import type * as migrations from "../migrations.js";
 import type * as privateData from "../privateData.js";
@@ -37,13 +42,18 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  autumn: typeof autumn;
+  autumnActions: typeof autumnActions;
   channelMembers: typeof channelMembers;
   env: typeof env;
   groups: typeof groups;
+  groupsInternal: typeof groupsInternal;
   healthCheck: typeof healthCheck;
   http: typeof http;
   joinRequests: typeof joinRequests;
+  joinRequestsInternal: typeof joinRequestsInternal;
   memberInvitations: typeof memberInvitations;
+  memberInvitationsInternal: typeof memberInvitationsInternal;
   messages: typeof messages;
   migrations: typeof migrations;
   privateData: typeof privateData;
@@ -2289,4 +2299,5 @@ export declare const components: {
       >;
     };
   };
+  autumn: {};
 };

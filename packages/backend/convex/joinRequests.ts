@@ -1,5 +1,8 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { action, mutation, query } from "./_generated/server";
+
+const CHANNEL_FEATURE_ID = "max_channels_for_users";
 
 /**
  * Request to join a channel by entering its join code
@@ -77,40 +80,48 @@ export const requestToJoin = mutation({
 
 /**
  * Approve a join request (owner/admin only)
+ * This is an action because it needs to track Autumn usage
  */
-export const approveRequest = mutation({
+export const approveRequest = action({
 	args: {
 		requestId: v.id("joinRequests"),
 	},
-	handler: async (ctx, args) => {
+	handler: async (ctx, args): Promise<{ success: boolean }> => {
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) {
 			throw new Error("Not authenticated");
 		}
 
-		// Get the request
-		const request = await ctx.db.get(args.requestId);
-		if (!request) {
+		// Get the request and channel data through internal query
+		const data = await ctx.runQuery(
+			internal.joinRequestsInternal.getJoinRequest,
+			{
+				requestId: args.requestId,
+			},
+		);
+
+		if (!data || !data.request) {
 			throw new Error("Request not found");
 		}
+
+		const { request, channel } = data;
 
 		if (request.status !== "pending") {
 			throw new Error("Request has already been processed");
 		}
 
-		// Get the channel
-		const channel = await ctx.db.get(request.channelId);
 		if (!channel) {
 			throw new Error("Channel not found");
 		}
 
 		// Check if current user has permission (owner or admin)
-		const currentUserMembership = await ctx.db
-			.query("channelMembers")
-			.withIndex("by_channelId_userId", (q) =>
-				q.eq("channelId", request.channelId).eq("userId", identity.subject),
-			)
-			.first();
+		const currentUserMembership = await ctx.runQuery(
+			internal.joinRequestsInternal.checkMembership,
+			{
+				channelId: request.channelId,
+				userId: identity.subject,
+			},
+		);
 
 		if (!currentUserMembership) {
 			throw new Error("You are not a member of this channel");
@@ -123,40 +134,29 @@ export const approveRequest = mutation({
 			throw new Error("Only channel owners and admins can approve requests");
 		}
 
-		// Check if user is already a member (edge case)
-		const existingMembership = await ctx.db
-			.query("channelMembers")
-			.withIndex("by_channelId_userId", (q) =>
-				q.eq("channelId", request.channelId).eq("userId", request.userId),
-			)
-			.first();
-
-		if (existingMembership) {
-			// Update request status but don't add duplicate membership
-			await ctx.db.patch(args.requestId, {
-				status: "approved",
-				respondedAt: Date.now(),
+		// Approve request and add member using internal mutation
+		const result = await ctx.runMutation(
+			internal.joinRequestsInternal.approveRequestInternal,
+			{
+				requestId: args.requestId,
+				channelId: request.channelId,
+				userId: request.userId,
 				respondedBy: identity.subject,
+			},
+		);
+
+		// Track usage in Autumn to decrement credits for the user being added
+		try {
+			await ctx.runAction(internal.autumnActions.trackFeatureUsage, {
+				featureId: CHANNEL_FEATURE_ID,
+				value: 1,
 			});
-			return { success: true, message: "User is already a member" };
+		} catch (error) {
+			console.error("Error tracking feature usage in Autumn:", error);
+			// Don't fail the approval if tracking fails
 		}
 
-		// Add user as a member
-		await ctx.db.insert("channelMembers", {
-			channelId: request.channelId,
-			userId: request.userId,
-			role: "member",
-			joinedAt: Date.now(),
-		});
-
-		// Update request status
-		await ctx.db.patch(args.requestId, {
-			status: "approved",
-			respondedAt: Date.now(),
-			respondedBy: identity.subject,
-		});
-
-		return { success: true };
+		return result;
 	},
 });
 
