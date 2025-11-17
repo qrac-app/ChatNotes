@@ -114,54 +114,91 @@ export const create = action({
 		isPrivate: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args): Promise<{ _id: Id<"groups"> }> => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) {
-			throw new Error("Not authenticated");
-		}
-
-		// Check channel limit using Autumn action
-		const checkResult = await ctx.runAction(
-			internal.autumnActions.checkFeature,
-			{
-				featureId: CHANNEL_FEATURE_ID,
-			},
-		);
-		console.log("checkResult", checkResult);
-
-		if (!checkResult.allowed && !checkResult.unlimited) {
-			throw new Error(
-				"Channel limit reached. Upgrade to Pro to create unlimited channels.",
-			);
-		}
-
-		// Create the channel using internal mutation
-		const newChannel = await ctx.runMutation(
-			internal.groupsInternal.createInternal,
-			{
-				name: args.name,
-				description: args.description,
-				type: args.type,
-				isPrivate: args.isPrivate,
-				ownerId: identity.subject,
-			},
-		);
-
-		// Track the usage in Autumn to decrement credits
 		try {
-			await ctx.runAction(internal.autumnActions.trackFeatureUsage, {
-				featureId: CHANNEL_FEATURE_ID,
-				value: 1,
+			const identity = await ctx.auth.getUserIdentity();
+			if (!identity) {
+				throw new Error("Not authenticated");
+			}
+
+			// Check channel limit using Autumn action
+			let checkResult: { allowed: boolean; unlimited: boolean; data?: unknown };
+			try {
+				checkResult = await ctx.runAction(internal.autumnActions.checkFeature, {
+					featureId: CHANNEL_FEATURE_ID,
+				});
+				console.log("[groups.create] Channel limit check result:", {
+					userId: identity.subject,
+					allowed: checkResult.allowed,
+					unlimited: checkResult.unlimited,
+				});
+			} catch (error) {
+				console.error("[groups.create] Failed to check channel limit:", {
+					userId: identity.subject,
+					error: error instanceof Error ? error.message : String(error),
+				});
+				throw new Error(
+					`Unable to verify channel limit: ${error instanceof Error ? error.message : "Service unavailable"}`,
+				);
+			}
+
+			if (!checkResult.allowed && !checkResult.unlimited) {
+				throw new Error(
+					"Channel limit reached. Upgrade to Pro to create unlimited channels.",
+				);
+			}
+
+			// Create the channel using internal mutation
+			const newChannel = await ctx.runMutation(
+				internal.groupsInternal.createInternal,
+				{
+					name: args.name,
+					description: args.description,
+					type: args.type,
+					isPrivate: args.isPrivate,
+					ownerId: identity.subject,
+				},
+			);
+
+			if (!newChannel) {
+				throw new Error("Failed to create channel: No channel data returned");
+			}
+
+			// Track the usage in Autumn to decrement credits
+			try {
+				await ctx.runAction(internal.autumnActions.trackFeatureUsage, {
+					featureId: CHANNEL_FEATURE_ID,
+					value: 1,
+				});
+			} catch (error) {
+				console.error(
+					"[groups.create] Error tracking feature usage in Autumn:",
+					{
+						userId: identity.subject,
+						channelId: newChannel._id,
+						error: error instanceof Error ? error.message : String(error),
+					},
+				);
+				// Don't fail the channel creation if tracking fails
+			}
+
+			console.log("[groups.create] Channel created successfully:", {
+				userId: identity.subject,
+				channelId: newChannel._id,
+				channelName: args.name,
 			});
+
+			return { _id: newChannel._id };
 		} catch (error) {
-			console.error("Error tracking feature usage in Autumn:", error);
-			// Don't fail the channel creation if tracking fails
+			// Log the full error for debugging
+			console.error("[groups.create] Error:", {
+				userId: (await ctx.auth.getUserIdentity())?.subject,
+				channelName: args.name,
+				error: error instanceof Error ? error.message : String(error),
+				stack: error instanceof Error ? error.stack : undefined,
+			});
+			// Re-throw the original error to preserve the message
+			throw error;
 		}
-
-		if (!newChannel) {
-			throw new Error("Failed to create channel");
-		}
-
-		return { _id: newChannel._id };
 	},
 });
 
