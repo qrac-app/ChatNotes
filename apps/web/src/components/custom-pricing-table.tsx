@@ -37,12 +37,11 @@ const FEATURE_MESSAGES: FeatureMessage[] = [
 ];
 
 export function CustomPricingTable() {
-	const { products, isLoading } = usePricingTable();
-	console.log("isLoading", isLoading);
-	const { customer, checkout } = useCustomer();
-	console.log("customer?.products", customer?.products);
+	const { products, isLoading: productsLoading } = usePricingTable();
+	const { customer, checkout, isLoading: customerLoading } = useCustomer();
 
-	if (!customer?.products) {
+	// Show loading state while data is being fetched
+	if (productsLoading || customerLoading) {
 		return (
 			<div className="flex items-center justify-center p-8">
 				<p className="text-muted-foreground">Loading plans...</p>
@@ -50,9 +49,31 @@ export function CustomPricingTable() {
 		);
 	}
 
+	// Validate that we have the necessary data
+	if (!products || products.length === 0) {
+		return (
+			<div className="flex items-center justify-center p-8">
+				<p className="text-muted-foreground text-sm">
+					Plans not available. Please configure products in Autumn dashboard.
+				</p>
+			</div>
+		);
+	}
+
 	// Find base and pro products (try multiple possible IDs)
-	const baseProduct = products?.find((p) => p.id === "chat_notes_base");
-	const proProduct = products?.find((p) => p.id === "chat_notes");
+	const baseProduct = products.find((p) => p.id === "chat_notes_base");
+	const proProduct = products.find((p) => p.id === "chat_notes");
+
+	if (!baseProduct || !proProduct) {
+		return (
+			<div className="flex items-center justify-center p-8">
+				<p className="text-muted-foreground text-sm">
+					Required products (chat_notes_base, chat_notes) not found. Please
+					configure them in Autumn dashboard.
+				</p>
+			</div>
+		);
+	}
 
 	// Check if user has pro subscription
 	const hasPro = customer?.products?.some(
@@ -62,24 +83,6 @@ export function CustomPricingTable() {
 	const hasBase = customer?.products?.some(
 		(p) => p.id === "chat_notes_base" && p.status === "active",
 	);
-
-	if (isLoading) {
-		return (
-			<div className="flex items-center justify-center p-8">
-				<p className="text-muted-foreground">Loading plans...</p>
-			</div>
-		);
-	}
-
-	if (!baseProduct || !proProduct) {
-		return (
-			<div className="flex items-center justify-center p-8">
-				<p className="text-muted-foreground text-sm">
-					Plans not available. Please configure products in Autumn dashboard.
-				</p>
-			</div>
-		);
-	}
 
 	const handleUpgrade = () => {
 		checkout({

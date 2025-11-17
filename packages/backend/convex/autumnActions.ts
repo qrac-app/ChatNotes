@@ -11,19 +11,36 @@ export const checkFeature = internalAction({
 		featureId: v.string(),
 	},
 	handler: async (ctx, args) => {
-		const checkResult = await autumn.check(ctx, {
-			featureId: args.featureId,
-		});
+		try {
+			const checkResult = await autumn.check(ctx, {
+				featureId: args.featureId,
+			});
 
-		if (!checkResult.data) {
-			throw new Error("Error checking channel limit");
+			if (!checkResult.data) {
+				console.error("[checkFeature] No data in check result", {
+					featureId: args.featureId,
+					checkResult,
+				});
+				throw new Error(
+					"Error checking channel limit: No data returned from Autumn",
+				);
+			}
+
+			return {
+				allowed: checkResult.data.allowed ?? false,
+				unlimited: checkResult.data.unlimited ?? false,
+				data: checkResult.data,
+			};
+		} catch (error) {
+			console.error("[checkFeature] Failed to check feature", {
+				featureId: args.featureId,
+				error: error instanceof Error ? error.message : String(error),
+				stack: error instanceof Error ? error.stack : undefined,
+			});
+			throw new Error(
+				`Failed to check channel limit: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
 		}
-
-		return {
-			allowed: checkResult.data.allowed ?? false,
-			unlimited: checkResult.data.unlimited ?? false,
-			data: checkResult.data,
-		};
 	},
 });
 
@@ -37,12 +54,21 @@ export const trackFeatureUsage = internalAction({
 		value: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
-		const trackResult = await autumn.track(ctx, {
-			featureId: args.featureId,
-			value: args.value ?? 1,
-		});
+		try {
+			const trackResult = await autumn.track(ctx, {
+				featureId: args.featureId,
+				value: args.value ?? 1,
+			});
 
-		return trackResult;
+			return trackResult;
+		} catch (error) {
+			console.error("[trackFeatureUsage] Failed to track usage", {
+				featureId: args.featureId,
+				value: args.value,
+				error: error instanceof Error ? error.message : String(error),
+			});
+			throw error;
+		}
 	},
 });
 
