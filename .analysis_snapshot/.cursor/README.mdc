@@ -1,0 +1,46 @@
+---
+alwaysApply: false
+---
+# Cursor Rules
+
+This directory contains context-specific cursor rules for different file types and projects.
+
+## Rules Files
+
+- **`mdx-files.mdc`** - Rules for MDX documentation files (Fumadocs) - Code style and formatting
+- **`mdx-creation.mdc`** - Rules for creating new MDX files - Frontmatter templates and validation
+- **`typescript-files.mdc`** - Rules for TypeScript code style and patterns
+
+## How Cursor Rules Work
+
+Cursor will automatically apply these rules when working with files matching the patterns. The rules help ensure:
+- Consistent code style across the project
+- Proper formatting for fumadocs MDX files
+- Best practices for TypeScript and Convex
+- Avoiding common mistakes
+
+## Adding New Rules
+
+To add rules for a new file type or context:
+1. Create a new `.mdc` file in this directory
+2. Name it descriptively: `{file-type}-files.mdc`
+3. Include clear DO/DON'T examples
+4. Reference this file in the main `.cursorrules` if needed
+
+## File-Specific Rules
+
+### MDX Files
+Applied to: `**/*.mdx`, `apps/fumadocs/content/docs/**/*.mdx`
+- **See `mdx-creation.mdc`** when creating new MDX files
+- No colons in frontmatter titles
+- No ampersands in frontmatter titles
+- Concise descriptions (under 200 chars)
+- Proper tag formatting
+- Proper code block syntax highlighting
+
+### TypeScript Files
+Applied to: `**/*.ts`, `**/*.tsx`
+- Explicit types, no `any`
+- Convex patterns for queries/mutations
+- React component best practices
+- Proper error handling

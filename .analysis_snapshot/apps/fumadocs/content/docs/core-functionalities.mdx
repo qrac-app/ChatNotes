@@ -1,0 +1,142 @@
+---
+title: Core Functionalities
+description: Core functionalities for the sticky note chat app
+
+tags:
+  - functionalities
+  - sticky note chat
+  - mvp
+  - hackathon
+---
+
+# Core Functionalities — Sticky Note Chat (Version 1)
+
+
+## The core functionalities of the MVP
+
+1. Create a channel
+2. Edit channel name
+3. Delete a channel
+4. Join a channel
+5. Leave a channel
+6. See channel members list
+7. Approve or reject a user to join a channel
+8. Invite users to channel
+9. Block/unblock users from a channel
+10. Kick users from a channel as admin
+11. Accept or reject invitation to join a channel
+12. Add channel photo
+13. Create a message on a channel
+14. Edit a message on a channel
+15. Delete a message on a channel
+16. See user message on a channel
+17. See messages from other users in a channel
+18. Scroll through messages in a channel
+19. Add a reaction to a message
+20. Remove a reaction from a message
+21. See reactions on a message
+22. Update reaction on a message
+23. Create a todo item on a channel
+24. Edit a todo item on a channel
+25. Delete a todo item on a channel
+26. See own todo item on a channel
+27. See todo items from other users in a channel
+28. See the todo items widget to navigate to the other view
+29. Go to the todo-items view to see all the todo items the active and completed todo items
+
+## Missing functionalities for MVP
+
+Based on the comprehensive documentation (v1 schema, v3 concepts, and reference architectures), here are additional functionalities that are still missing from the core MVP list:
+
+### User & Group Management
+30. Cancel pending invitations
+
+### Permissions & Access Control
+31. View channel/group settings
+32. Set message retention policies (for daily messages in the future)
+33. Configure member limits
+34. Manage channel/group description
+35. Set role-based permissions (owner/admin/member/viewer) - for setup and scaling
+
+### Real-time Collaboration Features
+36. See read receipts (message read status)
+
+### Message & Todo Advanced Features
+37. Unpin messages
+
+### Task Management Enhancements
+38. Assign todo to specific user (if possible)
+39. Reorder todos (drag and drop)
+
+### Channel Navigation
+40. Navigate between different channels/groups
+41. See list of all channels/groups
+
+---
+
+## Future enhancements (not MVP)
+
+These features are good to have for future versions but are not part of the MVP scope:
+
+### User & Group Management
+- See member roles and permissions (view role details)
+- Change user role in a channel/group (promote/demote members)
+- View invitation history/status
+- See blocked users list
+
+### Permissions & Access Control
+- Edit channel/group permissions
+- Change channel privacy (public/private)
+- Toggle message history visibility for new members
+- Manage group admins (add/remove admins)
+
+### Real-time Collaboration Features
+- See who's online/offline (presence indicators)
+- See who's viewing/active in a channel
+- See typing indicators (when someone is typing) - if not hard to implement
+- See last seen timestamp for users
+
+### Message & Todo Advanced Features
+- Pin messages to top of channel
+- Archive messages/channels
+- Unarchive messages/channels
+- Search messages within a channel
+- Search todos across channels
+- Filter messages by author
+- Filter todos by status (pending/completed)
+- Filter todos by assignee (if task assignment is implemented)
+- Mark todo as completed by different user (not just creator)
+- Unmark completed todo (reopen)
+- See completion history/analytics for todos
+- Convert message to todo (and vice versa)
+- See "edited" badge on edited messages
+- View edit history of messages (if edit history is tracked)
+
+### Notifications & Preferences
+*Note: Not MVP since it's a web app*
+- Mute/unmute channel notifications
+- Configure notification preferences
+- See notification count/badges
+- Mark messages as read/unread
+- Mark channel as read
+
+### Data Management & Export
+*Note: Not MVP*
+- Export channel messages/data
+- Export todos list
+- Delete messages older than X days (retention cleanup)
+- See channel statistics (message count, member count, activity)
+- View message retention logs
+
+### Task Management Enhancements
+- Set due date for todo
+- Set reminder for todo
+- Set priority for todo (high/medium/low)
+- Create nested/subtasks within todos
+
+### Channel Organization
+*Note: Avoiding this complexity for MVP - channels/groups will be unified*
+- Archive/unarchive channels
+- Pin channels to top
+
+## The database schema

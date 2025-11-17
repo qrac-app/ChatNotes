@@ -1,0 +1,61 @@
+---
+globs: **.mdx,*.md,*.mdx
+alwaysApply: false
+---
+```
+
+## Critical Rules for MDX Files
+
+### Title Field
+- ❌ NEVER use colons: `title: Reference: Platform Name`
+- ❌ NEVER use ampersands: `title: Architecture & Design`
+- ✅ Use "and" instead: `title: Architecture and Design`
+- ✅ Keep it simple: `title: Reference WhatsApp Architecture`
+
+### Description Field
+- ❌ NOT: `description: Long description that exceeds 200 characters and includes unnecessary information about the document...`
+- ✅ YES: `description: Brief one-line description under 200 chars`
+- Remove phrases like "This is educational research..." from frontmatter
+- Keep it concise and focused
+
+### Tags
+- Use kebab-case: `google-keep`, `todo-apps`
+- Keep lowercase
+- Maximum 10 tags
+- Common tags: `reference`, `inspiration`, `architecture`, `database`, `design`
+
+## File Naming
+
+- Use kebab-case: `whatsapp-architecture.mdx`
+- Be descriptive: `database-design-v1.mdx`
+- Use `index.mdx` for directory pages
+
+## Validation Checklist
+
+Before saving any MDX file:
+- [ ] No colons in title field
+- [ ] No ampersands in title field
+- [ ] Description under 200 characters
+- [ ] Frontmatter properly closed with `---`
+- [ ] Tags are kebab-case and lowercase
+- [ ] File name is kebab-case
+
+## Example: Creating a New Reference Document
+
+```yaml
+---
+title: Reference Discord Architecture
+description: Analysis of Discord's server and channel management patterns
+
+tags:
+  - reference
+  - inspiration
+  - discord
+  - architecture
+---
+```
+
+Then in the H1 heading, you CAN use colons and emojis:
+```markdown
+# Reference: Discord Architecture 🎮
+```
